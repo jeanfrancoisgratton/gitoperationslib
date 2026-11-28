@@ -14,6 +14,7 @@ import (
 
 	"github.com/jeanfrancoisgratton/gitoperationslib"
 	"github.com/jeanfrancoisgratton/gitoperationslib/internal/forgejoapi"
+	"github.com/jeanfrancoisgratton/gitoperationslib/internal/releaseasset"
 )
 
 type attachmentJSON struct {
@@ -269,6 +270,22 @@ func (r releases) DownloadAsset(ctx context.Context, owner, repo string, release
 	if err != nil {
 		return nil, err
 	}
+	return r.download(ctx, asset)
+}
+
+func (r releases) DownloadAssetByName(ctx context.Context, owner, repo, tag, assetName string) (io.ReadCloser, error) {
+	if tag == "" || assetName == "" {
+		return nil, errors.New("forgejo: releases.download_asset_by_name: tag and asset name are required")
+	}
+	_, asset, err := releaseasset.Find(ctx, r, gitoperationslib.BackendForgejo, owner, repo, tag, assetName)
+	if err != nil {
+		return nil, err
+	}
+	return r.download(ctx, asset)
+}
+
+// download streams an uploaded asset, which an API call has already described.
+func (r releases) download(ctx context.Context, asset *gitoperationslib.Asset) (io.ReadCloser, error) {
 	if asset.External {
 		return nil, fmt.Errorf("forgejo: releases.download_asset: %q is an external link (%s); fetch it directly", asset.Name, asset.DownloadURL)
 	}

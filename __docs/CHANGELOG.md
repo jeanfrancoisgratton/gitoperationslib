@@ -6,6 +6,30 @@ The format is based on Keep a Changelog (keepachangelog.com, version 1.1.0), and
 adheres to Semantic Versioning (semver.org, version 2.0.0). Before 1.0.0, minor versions may
 change the public API.
 
+## [1.10.0] — 2026-11-28
+
+Downloading a release asset by its file name.
+
+### Added
+- **`Releases().DownloadAssetByName(ctx, owner, repo, tag, assetName)`** (Forgejo, GitHub; `ErrNotSupported` on
+  Bitbucket like the rest of `Releases`): streams an uploaded asset given the release's tag and the asset's file name,
+  with no release or asset IDs. `DownloadAsset` is unchanged and remains the call for IDs you already hold.
+  - The name is matched exactly, case included, against the asset names the server reports.
+  - **`ErrAssetNotFound`**: the release exists but has no asset of that name. A missing release stays the server's 404
+    (`IsNotFound`).
+  - **`ErrAmbiguousAsset`**: several assets of the release share the name, which Forgejo allows. The error lists their
+    IDs, to pick one with `DownloadAsset`; the library never takes the first.
+  - An empty tag or asset name is refused without a request.
+  - The assets embedded in the release are tried first; if none matches, the release's asset list is read page by page
+    before reporting `ErrAssetNotFound`, in case the embedded list is incomplete.
+  - Forgejo's external (linked) assets are not downloaded, as with `DownloadAsset`: the error names their URL.
+  - The Forgejo lookup already holds the asset's details, so it does not ask for them a second time.
+
+### Changed
+- Another implementation of `gol.Releases`, a mock for instance, must add `DownloadAssetByName`, as with any new method
+  on an interface (see the README). Nothing else changes: no JSON tag, error, constructor or `Capability` was touched.
+- Internally, Forgejo's `DownloadAsset` and `DownloadAssetByName` share one download step; `DownloadAsset` behaves as before.
+
 ## [1.9.0] — 2026-11-12
 
 Detailed branch information, from a clone and from the server.

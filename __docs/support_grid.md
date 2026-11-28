@@ -152,6 +152,7 @@ merge bases, and reflogs. Checked against the git client on clones of up to 72,0
 | Upload assets (streamed, any `io.Reader`) | ✅ | ✅ | ❌ |
 | List, get, rename, delete assets | ✅ | ✅ | ❌ |
 | Download assets (streamed, private repositories too) | ✅ | ✅ | ❌ |
+| Download an asset by tag and file name (`DownloadAssetByName`); duplicate names refused (`ErrAmbiguousAsset`) | ✅ | ✅ | ❌ |
 | External (linked) assets | ✅ | ❌ | ❌ |
 
 ## Pull requests and reviews

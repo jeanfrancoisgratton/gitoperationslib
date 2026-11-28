@@ -76,6 +76,14 @@ var (
 	// authentication, not a token (Forgejo: HTTP 401 "auth method not
 	// allowed" when creating or deleting access tokens).
 	ErrPasswordRequired = errors.New("the operation needs username and password authentication")
+	// ErrAssetNotFound: Releases.DownloadAssetByName found the release, but no
+	// asset of that name. A missing release is the server's 404 instead, which
+	// IsNotFound recognises.
+	ErrAssetNotFound = errors.New("the release has no asset of this name")
+	// ErrAmbiguousAsset: a release holds several assets of the name given to
+	// Releases.DownloadAssetByName, which Forgejo allows, so the name cannot say
+	// which is meant. The error lists their IDs, for Releases.DownloadAsset.
+	ErrAmbiguousAsset = errors.New("several assets of the release have this name")
 )
 
 // NotSupportedError describes which operation a backend refused.

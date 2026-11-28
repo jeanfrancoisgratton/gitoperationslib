@@ -377,6 +377,8 @@ A capability is a backend's, not its server's: Forgejo announces `CapIssueLocks`
 | `gol.ErrIsPullRequest` | `Issues().Delete`, `Issues().Edit` with `State` | The number is a pull request; refused by the library |
 | `gol.ErrNameTaken` | Creating or renaming a label or milestone | GitHub 422 `already_exists`; on Forgejo, which would accept it, the library's own check |
 | `gol.ErrAmbiguousName` | Anything naming a label that several share (Forgejo) | The library's own check; the error lists their IDs |
+| `gol.ErrAssetNotFound` | `Releases().DownloadAssetByName` | The release exists, but no asset has this name; the library's own check |
+| `gol.ErrAmbiguousAsset` | `Releases().DownloadAssetByName` (Forgejo) | Several assets of the release share the name; the library's own check, and the error lists their IDs |
 | `gol.ErrWorkflowRunActive` | `CI().Runs().Delete` | The run has not finished; refused by the library, as Forgejo would answer 500 |
 | `gol.ErrBranchProtected` | `Branches().Delete` | Forgejo 403 "branch protected"; GitHub 422 "Repository rule violations found"; Bitbucket 500 "Something went wrong", confirmed by checking the branch's delete restrictions |
 | `gol.ErrInvalidOTP` | any Forgejo call, `forgejo.New` included | 401 "invalid provided OTP": basic authentication of a 2FA account without a valid code |
@@ -1054,6 +1056,7 @@ type Releases interface {
 	EditAsset(ctx, owner, repo string, releaseID, assetID int64, opts EditAssetOptions) (*Asset, error)
 	DeleteAsset(ctx, owner, repo string, releaseID, assetID int64) error
 	DownloadAsset(ctx, owner, repo string, releaseID, assetID int64) (io.ReadCloser, error)
+	DownloadAssetByName(ctx, owner, repo, tag, assetName string) (io.ReadCloser, error)
 }
 ```
 
@@ -1209,6 +1212,32 @@ _, err = io.Copy(out, rc)
 ```
 
 `DownloadAsset` does not download external assets; it returns an error that names their URL. Fetch `asset.DownloadURL` yourself instead.
+
+**By file name.** When you know the tag and the file name rather than the IDs (a tool fetching its own update, say), `DownloadAssetByName` does the lookup and the download in one call:
+
+```go
+// Streamed like DownloadAsset; close the reader.
+rc, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "tool_1.0.1_linux_amd64.tar.gz")
+switch {
+case errors.Is(err, gol.ErrAssetNotFound):
+	// The release exists and has no asset of this name.
+case errors.Is(err, gol.ErrAmbiguousAsset):
+	// Several assets share the name (Forgejo): the error lists their IDs; use DownloadAsset.
+case gol.IsNotFound(err):
+	// No release for this tag (HTTP 404).
+case err != nil:
+	log.Fatal(err)
+}
+defer rc.Close()
+```
+
+- The name is the asset's file name as the server reports it, matched exactly and case-sensitively. GitHub may normalise a name on upload (spaces, for one), so use the name `ListAssets` shows rather than the one you uploaded.
+- Nothing is guessed: several assets of the name are `ErrAmbiguousAsset` rather than a pick of the first, since they may be different files. GitHub refuses duplicate names on upload; Forgejo does not.
+- An empty `tag` or `assetName` is an error, without a request.
+- The assets embedded in the release are searched first. If none matches, the release's asset list is read page by page before `ErrAssetNotFound` is returned, so an incomplete embedded list cannot hide an asset. A missing asset therefore costs one or more requests more than a found one.
+- An external asset (Forgejo) is found, but not downloaded, as with `DownloadAsset`: the error names its URL.
+- The release is found with `GetByTag`, which on GitHub only returns published releases. For a draft, find the release with `List` and use `DownloadAsset`.
+- Bitbucket has no releases: `ErrNotSupported`.
 
 ### 9.6 External assets (Forgejo)
 

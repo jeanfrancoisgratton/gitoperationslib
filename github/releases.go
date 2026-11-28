@@ -13,6 +13,7 @@ import (
 	gh "github.com/google/go-github/v93/github"
 
 	"github.com/jeanfrancoisgratton/gitoperationslib"
+	"github.com/jeanfrancoisgratton/gitoperationslib/internal/releaseasset"
 )
 
 func toAsset(a *gh.ReleaseAsset) gitoperationslib.Asset {
@@ -209,6 +210,17 @@ func (r releases) DownloadAsset(ctx context.Context, owner, repo string, _, asse
 		return nil, convertError(err)
 	}
 	return rc, nil
+}
+
+func (r releases) DownloadAssetByName(ctx context.Context, owner, repo, tag, assetName string) (io.ReadCloser, error) {
+	if tag == "" || assetName == "" {
+		return nil, errors.New("github: releases.download_asset_by_name: tag and asset name are required")
+	}
+	rel, asset, err := releaseasset.Find(ctx, r, gitoperationslib.BackendGitHub, owner, repo, tag, assetName)
+	if err != nil {
+		return nil, err
+	}
+	return r.DownloadAsset(ctx, owner, repo, rel.ID, asset.ID)
 }
 
 // AddExternalAsset is Forgejo's: GitHub assets are uploaded files.

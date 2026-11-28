@@ -240,3 +240,69 @@ func TestReleasesRejected(t *testing.T) {
 		t.Error("empty asset name accepted")
 	}
 }
+
+func TestDownloadAssetByName(t *testing.T) {
+	var srvURL string
+	var requests []string
+	c := fakeForgejo(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.URL.Path)
+		switch r.URL.Path {
+		case "/api/v1/repos/acme/widget/releases/tags/v1.0.1":
+			fmt.Fprintf(w, `{"id":11,"tag_name":"v1.0.1","assets":[
+				{"id":21,"name":"tool.tar.gz","type":"attachment","browser_download_url":"%[1]s/attachments/uuid"},
+				{"id":22,"name":"mirror","type":"external","browser_download_url":"https://example.com/f"},
+				{"id":23,"name":"dup","type":"attachment","browser_download_url":"%[1]s/attachments/d1"},
+				{"id":24,"name":"dup","type":"attachment","browser_download_url":"%[1]s/attachments/d2"}]}`, srvURL)
+		case "/api/v1/repos/acme/widget/releases/tags/v0":
+			io.WriteString(w, `{"id":10,"tag_name":"v0","assets":[]}`)
+		case "/api/v1/repos/acme/widget/releases/10/assets":
+			io.WriteString(w, `[]`)
+		case "/attachments/uuid":
+			if r.Header.Get("Authorization") != "token pat" {
+				t.Error("download without credentials")
+			}
+			io.WriteString(w, "binary content")
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	srvURL = strings.TrimSuffix(c.api.BaseURL(), "/api/v1/")
+	ctx := context.Background()
+	rels := c.Releases()
+
+	rc, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "tool.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(data) != "binary content" {
+		t.Errorf("got %q", data)
+	}
+	// The release already described the asset: no GetAsset round trip.
+	if fmt.Sprint(requests) != "[/api/v1/repos/acme/widget/releases/tags/v1.0.1 /attachments/uuid]" {
+		t.Errorf("requests = %v", requests)
+	}
+
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "mirror"); err == nil || !strings.Contains(err.Error(), "https://example.com/f") {
+		t.Errorf("external asset: err = %v", err)
+	}
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "dup"); !errors.Is(err, gitoperationslib.ErrAmbiguousAsset) || !strings.Contains(err.Error(), "[23 24]") {
+		t.Errorf("duplicate names: err = %v", err)
+	}
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v0", "tool.tar.gz"); !errors.Is(err, gitoperationslib.ErrAssetNotFound) {
+		t.Errorf("missing asset: err = %v", err)
+	}
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "nope", "tool.tar.gz"); !gitoperationslib.IsNotFound(err) {
+		t.Errorf("missing release: err = %v, want 404", err)
+	}
+}
+
+func TestDownloadAssetByNameRejected(t *testing.T) {
+	c := fakeForgejo(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected request %s %s", r.Method, r.URL) })
+	for _, args := range [][2]string{{"", "tool"}, {"v1", ""}} {
+		if _, err := c.Releases().DownloadAssetByName(context.Background(), "acme", "widget", args[0], args[1]); err == nil {
+			t.Errorf("%q accepted", args)
+		}
+	}
+}

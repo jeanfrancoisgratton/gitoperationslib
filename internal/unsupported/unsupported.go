@@ -697,6 +697,10 @@ func (u Releases) DownloadAsset(_ context.Context, _, _ string, _, _ int64) (io.
 	return nil, gol.NotSupported(u.Backend, "releases.download_asset", u.Reason)
 }
 
+func (u Releases) DownloadAssetByName(_ context.Context, _, _, _, _ string) (io.ReadCloser, error) {
+	return nil, gol.NotSupported(u.Backend, "releases.download_asset_by_name", u.Reason)
+}
+
 func (u Releases) AddExternalAsset(_ context.Context, _, _ string, _ int64, _, _ string) (*gol.Asset, error) {
 	return nil, gol.NotSupported(u.Backend, "releases.add_external_asset", u.Reason)
 }

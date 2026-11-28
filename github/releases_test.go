@@ -204,3 +204,63 @@ func TestReleasesRejected(t *testing.T) {
 		t.Error("unknown size accepted")
 	}
 }
+
+func TestDownloadAssetByName(t *testing.T) {
+	var storage string
+	var requests []string
+	c := fakeGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.URL.Path)
+		switch r.URL.Path {
+		case "/api/v3/repos/acme/widget/releases/tags/v1.0.1":
+			io.WriteString(w, `{"id":11,"tag_name":"v1.0.1","assets":[{"id":21,"name":"tool.tar.gz"},{"id":23,"name":"dup"},{"id":24,"name":"dup"}]}`)
+		case "/api/v3/repos/acme/widget/releases/tags/v0":
+			io.WriteString(w, `{"id":10,"tag_name":"v0","assets":[]}`)
+		case "/api/v3/repos/acme/widget/releases/10/assets":
+			io.WriteString(w, `[]`)
+		case "/api/v3/repos/acme/widget/releases/assets/21":
+			http.Redirect(w, r, storage+"/storage/signed", http.StatusFound)
+		case "/storage/signed":
+			if r.Header.Get("Authorization") != "" {
+				t.Error("token sent to the storage host")
+			}
+			io.WriteString(w, "binary content")
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	storage = strings.TrimSuffix(c.gh.BaseURL(), "/api/v3/")
+	ctx := context.Background()
+	rels := c.Releases()
+
+	rc, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "tool.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(data) != "binary content" {
+		t.Errorf("got %q", data)
+	}
+	if len(requests) != 3 || requests[0] != "/api/v3/repos/acme/widget/releases/tags/v1.0.1" {
+		t.Errorf("requests = %v", requests)
+	}
+
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v1.0.1", "dup"); !errors.Is(err, gitoperationslib.ErrAmbiguousAsset) {
+		t.Errorf("duplicate names: err = %v", err)
+	}
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "v0", "tool.tar.gz"); !errors.Is(err, gitoperationslib.ErrAssetNotFound) {
+		t.Errorf("missing asset: err = %v", err)
+	}
+	if _, err := rels.DownloadAssetByName(ctx, "acme", "widget", "nope", "tool.tar.gz"); !gitoperationslib.IsNotFound(err) {
+		t.Errorf("missing release: err = %v, want 404", err)
+	}
+}
+
+func TestDownloadAssetByNameRejected(t *testing.T) {
+	c := fakeGitHub(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected request %s %s", r.Method, r.URL) })
+	for _, args := range [][2]string{{"", "tool"}, {"v1", ""}} {
+		if _, err := c.Releases().DownloadAssetByName(context.Background(), "acme", "widget", args[0], args[1]); err == nil {
+			t.Errorf("%q accepted", args)
+		}
+	}
+}

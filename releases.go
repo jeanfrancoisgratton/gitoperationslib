@@ -33,6 +33,14 @@ type Releases interface {
 	// DownloadAsset streams an uploaded asset's content; the caller must
 	// close it. External assets are not downloaded: fetch their DownloadURL.
 	DownloadAsset(ctx context.Context, owner, repo string, releaseID, assetID int64) (io.ReadCloser, error)
+	// DownloadAssetByName streams the uploaded asset called assetName (its
+	// exact, case-sensitive file name) from the release of tag; the caller
+	// must close it. It is DownloadAsset for callers who know a file name
+	// rather than IDs. Errors: a missing release is a 404 (IsNotFound), a
+	// missing asset ErrAssetNotFound, several assets of the name
+	// ErrAmbiguousAsset (use DownloadAsset with the listed IDs), and an
+	// external asset is not downloaded, as with DownloadAsset.
+	DownloadAssetByName(ctx context.Context, owner, repo, tag, assetName string) (io.ReadCloser, error)
 
 	// AddExternalAsset adds an asset that links to a file hosted elsewhere
 	// (Forgejo only, CapExternalAssets).

@@ -97,6 +97,19 @@ func Releases(t *testing.T, env Env) {
 		t.Errorf("GetByTag = %+v", byTag)
 	}
 
+	// The same asset by file name: the tag and the name are all that is needed.
+	rc, err = rels.DownloadAssetByName(ctx, owner, *repo, "v1.0.1", "tool_1.0.1_linux_amd64.tar.gz")
+	check(err)
+	downloaded, err = io.ReadAll(rc)
+	rc.Close()
+	check(err)
+	if !bytes.Equal(downloaded, big) {
+		t.Errorf("by name: downloaded %d bytes, differ from the %d uploaded", len(downloaded), len(big))
+	}
+	if _, err := rels.DownloadAssetByName(ctx, owner, *repo, "v1.0.1", "no-such-asset"); !errors.Is(err, gitoperationslib.ErrAssetNotFound) {
+		t.Errorf("DownloadAssetByName of a missing asset: err = %v", err)
+	}
+
 	// A prerelease does not become the latest release.
 	pre, err := rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v1.1.0-rc1", Prerelease: true})
 	check(err)
@@ -144,6 +157,9 @@ func Releases(t *testing.T, env Env) {
 		}
 		if _, err := rels.DownloadAsset(ctx, owner, *repo, published.ID, link.ID); err == nil {
 			t.Error("downloading an external asset should fail")
+		}
+		if _, err := rels.DownloadAssetByName(ctx, owner, *repo, "v1.0.1", "tool-mirror.tar.gz"); err == nil {
+			t.Error("downloading an external asset by name should fail")
 		}
 	}
 

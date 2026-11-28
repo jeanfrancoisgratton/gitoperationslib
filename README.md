@@ -9,7 +9,7 @@ ___
 
 A Go library for managing git forges through one set of interfaces. Write your code once against `gitoperationslib.Client` and run it against **Forgejo** (the primary backend), **GitHub** or **Bitbucket Cloud**. Anything a forge cannot do is reported with a typed error. The library never skips part of a request without saying so.
 
-**Covered:** repositories, branches and tags, branch and tag protection, releases and assets, pull requests and reviews, issues (with labels, milestones and comments), webhooks (managing them, including Forgejo's user, system and default webhooks and GitHub's delivery history, and receiving, verifying and decoding deliveries), Forgejo's git hooks, reading users, organisations and teams with any token (Forgejo and GitHub), your own account (e-mail addresses, SSH and GPG keys, profile, and Forgejo access tokens), CI secrets and variables (Forgejo Actions, GitHub Actions, Bitbucket Pipelines), commit history (a server-side `git log` with each commit's changed files), and Forgejo administration (managing users, organisations, teams). Transient failures are retried, and Forgejo accounts with two-factor authentication are supported.
+**Covered:** repositories, branches and tags, branch and tag protection, releases and assets (downloadable by file name), pull requests and reviews, issues (with labels, milestones and comments), webhooks (managing them, including Forgejo's user, system and default webhooks and GitHub's delivery history, and receiving, verifying and decoding deliveries), Forgejo's git hooks, reading users, organisations and teams with any token (Forgejo and GitHub), your own account (e-mail addresses, SSH and GPG keys, profile, and Forgejo access tokens), CI secrets and variables (Forgejo Actions, GitHub Actions, Bitbucket Pipelines), commit history (a server-side `git log` with each commit's changed files), and Forgejo administration (managing users, organisations, teams). Transient failures are retried, and Forgejo accounts with two-factor authentication are supported.
 
 ## Documentation
 
@@ -30,7 +30,7 @@ go get github.com/jeanfrancoisgratton/gitoperationslib
 Versions follow [Semantic Versioning](https://semver.org) loosely: the library is written for its author's own tools, and a minor version may break the API when that makes it clearer. 1.9.0 did, reorganising how areas are reached; the [CHANGELOG](__docs/CHANGELOG.md) lists every change with what replaces it.
 
 How it grows:
-- Every area is an accessor on `Client` (`client.CI().Runners()`), on every backend; what a forge lacks answers `ErrNotSupported`. A new area adds an accessor, which breaks other implementations of `Client`, mocks included.
+- Every area is an accessor on `Client` (`client.CI().Runners()`), on every backend; what a forge lacks answers `ErrNotSupported`. A new area adds an accessor, which breaks other implementations of `Client`, mocks included; a new method on an area's interface does the same for that interface (1.10.0 added `Releases().DownloadAssetByName`).
 - Each area has a `Capability` bit, to tell beforehand what a backend supports.
 - Minor versions may add struct fields, methods, sentinel errors, constants and backend options.
 
@@ -181,6 +181,7 @@ Differences worth knowing before you start:
 - **Bitbucket** has no public login names. User fields hold the account's **nickname**, and inputs accept a nickname, an account ID or a `{UUID}`.
 - **Merge methods:** Forgejo has six, GitHub three (merge, squash, rebase) and Bitbucket five.
 - **Issues:** `Delete`, and `Edit` with `State`, refuse a pull request's number (`ErrIsPullRequest`). Names in use are refused for labels and milestones (`ErrNameTaken`); on Forgejo, which allows them, the library checks first, and existing duplicates are refused by name (`ErrAmbiguousName`). Only Forgejo has organisation labels (`OrgLabels`).
+- **Release assets by name:** `Releases().DownloadAssetByName(ctx, owner, repo, tag, assetName)` downloads an asset from a tag and a file name, without IDs. The name is matched exactly. A missing asset is `ErrAssetNotFound`, and several assets of the name, which Forgejo allows, are `ErrAmbiguousAsset` with their IDs. Like `DownloadAsset`, it does not download Forgejo's external assets.
 - **Repository features and settings:** `Repo.Features` reports Actions, issues, wiki, pull requests and more, and `Create` and `Edit` set them, on Forgejo and GitHub, as `Edit` does merge methods and more settings. The result is read back, as servers can answer success and keep their own value.
 - **CI workflow runs:** on Forgejo, cancel, delete, jobs, logs and artifacts need 16, and single jobs and reruns need 17 (`ErrNotSupported` below). Bitbucket Pipelines is not implemented yet.
 - **Webhooks:** Forgejo silently drops event names it does not know, and the library reports them as an error. Its API cannot change a webhook's secret or its `package`, `action_run_*` and `workflow_*` events, so `Edit` refuses to. Workflow events need Forgejo 17. Only Forgejo has branch filters, authorization headers and webhook types.
