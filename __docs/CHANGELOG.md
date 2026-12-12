@@ -6,6 +6,26 @@ The format is based on Keep a Changelog (keepachangelog.com, version 1.1.0), and
 adheres to Semantic Versioning (semver.org, version 2.0.0). Before 1.0.0, minor versions may
 change the public API.
 
+## [Unreleased]
+(*placeholder for future releases, work in progress, etc*)
+
+## [1.11.0] — 2026-12-12
+Managing a clone's remotes, without the git client.
+
+### Added
+- **`local.Repo.AddRemote(name, url)`, `SetRemoteURL(name, url)`, `RemoveRemote(name)`**: `git remote add`, `set-url`
+  and `remove` on a clone's `.git/config`, with no git client. The first write API of package `local`, which was
+  read-only until now; its doc comment says so.
+  - The result is what git writes: the tests run both on identical clones and compare `.git/config`, `packed-refs`
+    and the refs, byte for byte. `RemoveRemote` also drops the `remote`/`merge` settings of the branches that tracked
+    the remote and its remote-tracking refs, loose and packed.
+  - `SetRemoteURL` edits the one line and keeps the rest of the file as it was (comments, order, indentation, CRLF).
+  - Safe against git: the config is edited under `config.lock`, created exclusively and renamed over the config, as git
+    does. A held lock is **`ErrConfigLocked`** and is never removed or waited for. The file's permissions are kept.
+  - New errors: **`ErrRemoteExists`**, **`ErrNoSuchRemote`**, **`ErrInvalidRemote`**, **`ErrMultipleURLs`**,
+    **`ErrConfigLocked`**, **`ErrUnsupportedConfig`**.
+- Not included on purpose: renaming a remote, several urls, `pushurl`.
+
 ## [1.10.0] — 2026-11-28
 
 Downloading a release asset by its file name.

@@ -106,7 +106,7 @@ gitoperationslib/             interfaces, domain types, errors, pagination  (no 
 ├── github/                   GitHub backend       → google/go-github v93 + a small GraphQL client (+ x/crypto for secrets)
 ├── bitbucket/                Bitbucket backend    → internal/bitbucketapi  (net/http)
 ├── webhook/                  receiving deliveries (depends on the root package only)
-├── local/                    reading a clone's .git: branches, upstreams, worktrees, commits, reflogs (no git client)
+├── local/                    a clone's .git: branches, upstreams, worktrees, commits, reflogs; managing remotes (no git client)
 ├── branchinfo/               a detailed branch list, from a clone, the server, or both
 └── internal/
     ├── forgejoapi/           Forgejo transport: base URL, auth, pagination, errors, uploads
@@ -123,7 +123,7 @@ gitoperationslib/             interfaces, domain types, errors, pagination  (no 
 | `github` | `…/gitoperationslib/github` | GitHub backend; implements `Client` |
 | `bitbucket` | `…/gitoperationslib/bitbucket` | Bitbucket Cloud backend; implements `Client` |
 | `webhook` | `…/gitoperationslib/webhook` | Verifies, identifies and decodes webhook deliveries from all three forges |
-| `local` | `…/gitoperationslib/local` | Reads a clone's `.git`: branches, upstreams, worktrees, commits, reflogs; no git client |
+| `local` | `…/gitoperationslib/local` | Reads a clone's `.git`: branches, upstreams, worktrees, commits, reflogs; adds, edits and removes remotes; no git client |
 | `branchinfo` | `…/gitoperationslib/branchinfo` | A detailed branch list, from a clone, the server, or both |
 
 How a call flows:

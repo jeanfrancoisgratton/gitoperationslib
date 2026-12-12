@@ -3417,8 +3417,8 @@ err = s.SetStatus(ctx, "acme", "widget", sha, gol.CommitStatus{
 
 ## 26. Reading a clone (`local`)
 
-Package `local` reads a clone straight from its `.git` directory: no git client, no server, nothing written. It works on
-any clone, whatever its forge.
+Package `local` reads a clone straight from its `.git` directory: no git client, no server. It works on any clone,
+whatever its forge. It is read-only, apart from managing the clone's remotes (see *Changing the remotes* below).
 
 ```go
 repo, err := local.Open(".") // this directory or a parent; worktrees and submodules too
@@ -3438,6 +3438,32 @@ origin, err := repo.CreatedFrom("feature")
 | `Resolve`, `Commit`, `Compare`, `IsAncestor`, `MergeBase` | commits: refs are full SHAs, branches, `remote/branch`, tags or `HEAD` (no `~` or `^` expressions) |
 | `CreatedFrom(branch)` | where a branch was created from, read in the reflogs |
 | `GuessParent(branch, candidates)` | the same, guessed from the history |
+| `AddRemote`, `SetRemoteURL`, `RemoveRemote` | change the clone's remotes, like `git remote add`, `set-url` and `remove` (see below) |
+
+**Changing the remotes.** The one place `local` writes:
+
+```go
+repo, _ := local.Open(dir)
+err := repo.AddRemote("origin", "https://forge.example.com/team/tool.git")  // [remote "origin"] with url and fetch
+err = repo.SetRemoteURL("origin", "ssh://git@forge.example.com:2222/team/tool.git") // https → ssh, the common case
+err = repo.RemoveRemote("backup")
+```
+
+Each does what the git command does, and the tests check it against the git client, byte for byte on `.git/config`:
+
+- `AddRemote` writes the section with the url and the default fetch refspec. `ErrRemoteExists` if the config has it.
+- `SetRemoteURL` replaces the one `url` line and touches nothing else: comments, ordering, indentation and line endings
+  stay. `ErrNoSuchRemote` for an unknown remote; `ErrMultipleURLs` when it has several (git refuses too).
+- `RemoveRemote` drops the section, the `remote` and `merge` settings of the branches that tracked it, and its
+  remote-tracking refs (loose, packed, and their reflogs). Nothing on the server is touched.
+- The config is edited under git's lock (`config.lock`, created exclusively, then renamed over the config): a running
+  git command and this package keep each other out, a reader never sees a half-written file, and a held lock is
+  `ErrConfigLocked`, never waited for. A linked worktree edits the main working copy's config, which it shares.
+- Names are stricter than git's: no slash, space, or character a ref name refuses (`ErrInvalidRemote`). A url may not
+  be empty, padded with space, or hold a line break.
+- Not done: renaming a remote (it moves refs and rewrites refspecs), several urls, `pushurl`. A `[remote "x"] url = …`
+  written on the header line, and config in `[include]`d files, are not edited (`ErrUnsupportedConfig` for the former;
+  includes are not read, as everywhere in the package).
 
 **Where a branch came from.** Git records no parent branch. `CreatedFrom` reads it in the reflogs: `git switch -c` and
 `git checkout -b` log "Created from HEAD", and HEAD's reflog says which branch HEAD was on; renames since are followed.
