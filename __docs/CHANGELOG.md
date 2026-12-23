@@ -9,6 +9,11 @@ change the public API.
 ## [Unreleased]
 (*placeholder for future releases, work in progress, etc*)
 
+## [1.12.1] - 2026-12-23
+
+This release has no significant change and exists only to trigger the CI/CD
+
+
 ## [1.12.0] — 2026-12-23
 GitLab, the fourth backend: gitlab.com and self-managed instances, with owners nested at any depth.
 
