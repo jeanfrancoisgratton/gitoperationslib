@@ -59,7 +59,11 @@ func CI(t *testing.T, env Env) {
 		ciScope(t, env, ci, scope)
 		// The repository's own entries are a different list.
 		secret := ciName(t)
-		if err := ci.Secrets().Set(ctx, scope, secret, "x"); err != nil {
+		value := "x"
+		if isGitLab(env) { // a value GitLab can mask
+			value = "env-secret-0001"
+		}
+		if err := ci.Secrets().Set(ctx, scope, secret, value); err != nil {
 			t.Fatal(err)
 		}
 		page, err := ci.Secrets().List(ctx, gitoperationslib.RepoCI(repo.Owner, repo.Name), gitoperationslib.ListOptions{})
@@ -105,15 +109,20 @@ func ciScope(t *testing.T, env Env, ci gitoperationslib.CI, scope gitoperationsl
 		return names
 	}
 
+	// GitLab only hides values it can mask: 8 characters or more, no spaces
+	first, second := "first value", "second value"
+	if isGitLab(env) {
+		first, second = "first-value-0001", "second-value-0002"
+	}
 	secret := ciName(t)
-	if err := secrets.Set(ctx, scope, secret, "first value"); err != nil {
+	if err := secrets.Set(ctx, scope, secret, first); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = secrets.Delete(context.Background(), scope, secret) })
 	if listable && !eventually(ctx, func() bool { return slices.Contains(secretNames(), secret) }) {
 		t.Errorf("secret %s not listed: %v", secret, secretNames())
 	}
-	if err := secrets.Set(ctx, scope, secret, "second value"); err != nil {
+	if err := secrets.Set(ctx, scope, secret, second); err != nil {
 		t.Errorf("overwrite: %v", err)
 	}
 	if err := secrets.Set(ctx, scope, ciName(t)+"-bad", "x"); gitoperationslib.StatusCode(err) < 400 {
@@ -154,7 +163,7 @@ func ciScope(t *testing.T, env Env, ci gitoperationslib.CI, scope gitoperationsl
 		t.Errorf("variable %s=v2 not listed", variable)
 	}
 
-	if isBitbucket(env) {
+	if isBitbucket(env) || isGitLab(env) {
 		// One list for both kinds: a secret's name cannot be reused for a
 		// variable.
 		if err := variables.Set(ctx, scope, secret, "x"); err == nil || !strings.Contains(err.Error(), "is a secret") {

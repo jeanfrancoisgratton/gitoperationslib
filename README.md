@@ -7,7 +7,7 @@ ___
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeanfrancoisgratton/gitoperationslib.svg)](https://pkg.go.dev/github.com/jeanfrancoisgratton/gitoperationslib)
 
-A Go library for managing git forges through one set of interfaces. Write your code once against `gitoperationslib.Client` and run it against **Forgejo** (the primary backend), **GitHub** or **Bitbucket Cloud**. Anything a forge cannot do is reported with a typed error. The library never skips part of a request without saying so.
+A Go library for managing git forges through one set of interfaces. Write your code once against `gitoperationslib.Client` and run it against **Forgejo** (the primary backend), **GitHub**, **Bitbucket Cloud** or **GitLab**. Anything a forge cannot do is reported with a typed error. The library never skips part of a request without saying so.
 
 **Covered:** repositories, branches and tags, branch and tag protection, releases and assets (downloadable by file name), pull requests and reviews, issues (with labels, milestones and comments), webhooks (managing them, including Forgejo's user, system and default webhooks and GitHub's delivery history, and receiving, verifying and decoding deliveries), Forgejo's git hooks, reading users, organisations and teams with any token (Forgejo and GitHub), your own account (e-mail addresses, SSH and GPG keys, profile, and Forgejo access tokens), CI secrets and variables (Forgejo Actions, GitHub Actions, Bitbucket Pipelines), commit history (a server-side `git log` with each commit's changed files), and Forgejo administration (managing users, organisations, teams). Transient failures are retried, and Forgejo accounts with two-factor authentication are supported.
 
@@ -39,8 +39,9 @@ How it grows:
 - Forgejo 15.0.0 or later. `forgejo.New` checks the server version and refuses older servers.
 - GitHub: github.com, or GitHub Enterprise Server.
 - Bitbucket: Bitbucket Cloud only. Data Center has a different API.
+- GitLab: gitlab.com, or a self-managed instance (`gitlab.WithBaseURL`, relative root included). Secrets need GitLab 17.4 or later.
 
-The module has two third-party dependencies, both used only by the GitHub backend: [`google/go-github`](https://github.com/google/go-github) (v93), and [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto), which encrypts Actions secrets the way GitHub requires (libsodium sealed box).
+The GitHub backend depends on [`google/go-github`](https://github.com/google/go-github) (v93) and [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto), which encrypts Actions secrets the way GitHub requires (libsodium sealed box). The GitLab backend depends on GitLab's official SDK, [`gitlab.com/gitlab-org/api/client-go`](https://gitlab.com/gitlab-org/api/client-go), and what it brings along (`go-retryablehttp`, `golang.org/x/oauth2`, `golang.org/x/time`).
 
 ## Quick start
 
@@ -105,6 +106,7 @@ gitoperationslib/             interfaces, domain types, errors, pagination  (no 
 ├── forgejo/                  Forgejo backend      → internal/forgejoapi    (net/http)
 ├── github/                   GitHub backend       → google/go-github v93 + a small GraphQL client (+ x/crypto for secrets)
 ├── bitbucket/                Bitbucket backend    → internal/bitbucketapi  (net/http)
+├── gitlab/                   GitLab backend       → gitlab.com/gitlab-org/api/client-go (+ net/http for streamed assets and GraphQL)
 ├── webhook/                  receiving deliveries (depends on the root package only)
 ├── local/                    a clone's .git: branches, upstreams, worktrees, commits, reflogs; managing remotes (no git client)
 ├── branchinfo/               a detailed branch list, from a clone, the server, or both
@@ -122,7 +124,8 @@ gitoperationslib/             interfaces, domain types, errors, pagination  (no 
 | `forgejo` | `…/gitoperationslib/forgejo` | Forgejo backend; implements `Client` |
 | `github` | `…/gitoperationslib/github` | GitHub backend; implements `Client` |
 | `bitbucket` | `…/gitoperationslib/bitbucket` | Bitbucket Cloud backend; implements `Client` |
-| `webhook` | `…/gitoperationslib/webhook` | Verifies, identifies and decodes webhook deliveries from all three forges |
+| `gitlab` | `…/gitoperationslib/gitlab` | GitLab backend (gitlab.com and self-managed); implements `Client` |
+| `webhook` | `…/gitoperationslib/webhook` | Verifies, identifies and decodes webhook deliveries from all four forges |
 | `local` | `…/gitoperationslib/local` | Reads a clone's `.git`: branches, upstreams, worktrees, commits, reflogs; adds, edits and removes remotes; no git client |
 | `branchinfo` | `…/gitoperationslib/branchinfo` | A detailed branch list, from a clone, the server, or both |
 
@@ -156,30 +159,31 @@ The `webhook` package depends only on the root package, so a service that only r
 
 The library adapts where it can, and returns `ErrNotSupported` where it cannot. In summary:
 
-| Area | Forgejo | GitHub | Bitbucket Cloud |
-|---|---|---|---|
-| Repositories | ✅ | ✅ | ✅ owner = workspace |
-| Branches and tags | ✅ | ✅ | ✅ no branch rename |
-| Branch protection | ✅ protection rules | ✅ rulesets (free plans: public repositories) | ✅ branch restrictions |
-| Tag protection | ✅ | ✅ rulesets | ❌ |
-| Releases and assets | ✅ plus external assets | ✅ | ❌ |
-| Pull requests and reviews | ✅ | ✅ drafts and auto-merge via GraphQL | ✅ no reopening, no auto-merge |
-| Issues, labels, milestones, comments | ✅ | ✅ | ❌ issue tracker retired |
-| CI workflow runs, jobs, logs, artifacts | ⚠️ grows by version, 15 to 17 | ✅ | ❌ not yet |
-| CI runners: register, list, delete; following a job's log | ✅ | ✅ | ❌ |
-| A commit's CI state (`CommitStatuses`) | ✅ | ✅ statuses and check runs | ✅ |
-| Detailed branch lists, local and on the server (`local`, `branchinfo`) | ✅ | ✅ | ✅ |
-| Webhooks (repository, organisation/workspace) | ✅ | ✅ | ✅ |
-| Receiving deliveries (`webhook`) | ✅ | ✅ | ⚠️ not yet checked against live deliveries |
-| Reading users, organisations, teams (`Users()`, `Orgs()`, `Teams()`) | ✅ | ✅ | ⚠️ the authenticated user (`Me`) only |
-| Managing users, organisations, teams (`Admin`) | ✅ | — | — |
+| Area | Forgejo | GitHub | Bitbucket Cloud | GitLab |
+|---|---|---|---|---|
+| Repositories | ✅ | ✅ | ✅ owner = workspace | ✅ owner = namespace, nested groups |
+| Branches and tags | ✅ | ✅ | ✅ no branch rename | ✅ no branch rename |
+| Branch protection | ✅ protection rules | ✅ rulesets (free plans: public repositories) | ✅ branch restrictions | ⚠️ protected branches (push, merge, force push) |
+| Tag protection | ✅ | ✅ rulesets | ❌ | ⚠️ nobody or listed users (paid) |
+| Releases and assets | ✅ plus external assets | ✅ | ❌ | ⚠️ no drafts, no prereleases; uploads go to the package registry |
+| Pull requests and reviews | ✅ | ✅ drafts and auto-merge via GraphQL | ✅ no reopening, no auto-merge | ⚠️ merge requests; project merge method or squash |
+| Issues, labels, milestones, comments | ✅ | ✅ | ❌ issue tracker retired | ⚠️ numbered apart from merge requests |
+| CI workflow runs, jobs, logs, artifacts | ⚠️ grows by version, 15 to 17 | ✅ | ❌ not yet | ❌ not yet |
+| CI runners: register, list, delete; following a job's log | ✅ | ✅ | ❌ | ❌ not yet |
+| A commit's CI state (`CommitStatuses`) | ✅ | ✅ statuses and check runs | ✅ | ✅ |
+| Detailed branch lists, local and on the server (`local`, `branchinfo`) | ✅ | ✅ | ✅ | ✅ |
+| Webhooks (repository, organisation/workspace) | ✅ | ✅ | ✅ | ✅ project and group |
+| Receiving deliveries (`webhook`) | ✅ | ✅ | ⚠️ not yet checked against live deliveries | ⚠️ from documentation |
+| Reading users, organisations, teams (`Users()`, `Orgs()`, `Teams()`) | ✅ | ✅ | ⚠️ the authenticated user (`Me`) only | ⚠️ `Me`, `Get`, group labels |
+| Managing users, organisations, teams (`Admin`) | ✅ | — | — | ❌ not yet |
 
 Differences worth knowing before you start:
 
 - **Drafts on Forgejo** are pull requests whose title starts with `WIP:` or `[WIP]`. `Draft: true` adds the prefix, and `Title` comes back with it.
 - **GitHub rulesets** stand in for both branch and tag protection. On free plans they only work on public repositories, and only teams (not individual users) can be exempted.
 - **Bitbucket** has no public login names. User fields hold the account's **nickname**, and inputs accept a nickname, an account ID or a `{UUID}`.
-- **Merge methods:** Forgejo has six, GitHub three (merge, squash, rebase) and Bitbucket five.
+- **Merge methods:** Forgejo has six, GitHub three (merge, squash, rebase) and Bitbucket five. GitLab merges with the project's one method, or squashes.
+- **GitLab** owners are namespaces, nested at any depth (`acme/platform/backend` is owned by `acme/platform`); `local.NestedOwners()` reads them from a clone. Pull requests are merge requests, numbered apart from issues, so `Issues()` never reaches one. GitLab has no draft releases, no teams and no branch rename; its paid-tier features are refused by the server, not worked around. Details in the [support grid](__docs/support_grid.md#gitlab).
 - **Issues:** `Delete`, and `Edit` with `State`, refuse a pull request's number (`ErrIsPullRequest`). Names in use are refused for labels and milestones (`ErrNameTaken`); on Forgejo, which allows them, the library checks first, and existing duplicates are refused by name (`ErrAmbiguousName`). Only Forgejo has organisation labels (`OrgLabels`).
 - **Release assets by name:** `Releases().DownloadAssetByName(ctx, owner, repo, tag, assetName)` downloads an asset from a tag and a file name, without IDs. The name is matched exactly. A missing asset is `ErrAssetNotFound`, and several assets of the name, which Forgejo allows, are `ErrAmbiguousAsset` with their IDs. Like `DownloadAsset`, it does not download Forgejo's external assets.
 - **Repository features and settings:** `Repo.Features` reports Actions, issues, wiki, pull requests and more, and `Create` and `Edit` set them, on Forgejo and GitHub, as `Edit` does merge methods and more settings. The result is read back, as servers can answer success and keep their own value.
@@ -202,8 +206,9 @@ Integration tests skip themselves unless their environment variables are set. Th
 | Forgejo | `GITOPSLIB_FORGEJO_URL`, `GITOPSLIB_FORGEJO_TOKEN` (scopes: repository, organization, user, issue — read and write), `GITOPSLIB_FORGEJO_ORG` (a throwaway organisation the token's user owns) |
 | GitHub | `GITOPSLIB_GITHUB_TOKEN`, `GITOPSLIB_GITHUB_ORG` (an organisation, or the account's own login) |
 | Bitbucket | `GITOPSLIB_BITBUCKET_TOKEN` (Atlassian API token or access token), `GITOPSLIB_BITBUCKET_EMAIL` (required with an API token), `GITOPSLIB_BITBUCKET_WORKSPACE` (optional when the token sees a single workspace) |
+| GitLab | `GITOPSLIB_GITLAB_TOKEN` (scope `api`), `GITOPSLIB_GITLAB_ORG` (a throwaway group, nested paths work; default: the user's namespace, where group checks are skipped), `GITOPSLIB_GITLAB_URL` (optional, a self-managed instance) |
 | Forgejo admin | a disposable local instance (below); non-loopback URLs are refused |
-| Optional, each suite | `GITOPSLIB_FORGEJO_COLLABORATOR`, `GITOPSLIB_GITHUB_COLLABORATOR` (receives a real invitation), `GITOPSLIB_BITBUCKET_COLLABORATOR`: a user the collaborator checks may add and remove; without one, those checks are skipped |
+| Optional, each suite | `GITOPSLIB_FORGEJO_COLLABORATOR`, `GITOPSLIB_GITHUB_COLLABORATOR` (receives a real invitation), `GITOPSLIB_BITBUCKET_COLLABORATOR`, `GITOPSLIB_GITLAB_COLLABORATOR`: a user the collaborator checks may add and remove; without one, those checks are skipped |
 
 ```sh
 __scripts/forgejo-testenv.sh start   # Forgejo 15 in Docker on 127.0.0.1:3999, writes .env.testenv

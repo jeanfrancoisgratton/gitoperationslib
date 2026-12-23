@@ -77,8 +77,8 @@ func BranchesAndTags(t *testing.T, env Env) {
 	featureName := "feature-renamed"
 	renamed, err := branches.Rename(ctx, owner, *repo, "feature", featureName)
 	switch {
-	case isBitbucket(env) && errors.Is(err, gitoperationslib.ErrNotSupported):
-		featureName = "feature" // Bitbucket cannot rename branches
+	case (isBitbucket(env) || isGitLab(env)) && errors.Is(err, gitoperationslib.ErrNotSupported):
+		featureName = "feature" // Bitbucket and GitLab cannot rename branches
 	case err != nil:
 		t.Fatal(err)
 	case renamed.Name != featureName || renamed.SHA != def.SHA:

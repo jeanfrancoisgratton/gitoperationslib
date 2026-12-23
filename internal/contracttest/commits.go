@@ -88,7 +88,7 @@ func Commits(t *testing.T, env Env) {
 	}
 	since := gitoperationslib.ListCommitsOptions{Ref: branch, Since: time.Now().Add(time.Hour)}
 	page, err = commits.List(ctx, owner, name, since)
-	if env.Client.Backend() == gitoperationslib.BackendGitHub {
+	if env.Client.Backend() == gitoperationslib.BackendGitHub || isGitLab(env) {
 		if err != nil || len(page.Items) != 0 {
 			t.Errorf("List(since in an hour) = %+v, %v; want nothing", page.Items, err)
 		}

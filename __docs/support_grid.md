@@ -1,6 +1,6 @@
 # Support grid
 
-Support level of every feature, per backend, as of 2026-11-05. Backed by the integration checks run against Forgejo 15.0.2 (and the disposable 15.0.11 container for the admin, account, token and CI checks), github.com and Bitbucket Cloud unless marked †.
+Support level of every feature, per backend, as of 2026-11-05 (GitLab: 2026-12-23). Backed by the integration checks run against Forgejo 15.0.2 (and the disposable 15.0.11 container for the admin, account, token and CI checks), github.com, Bitbucket Cloud and gitlab.com unless marked †.
 
 | Mark | Meaning |
 |---|---|
@@ -10,46 +10,46 @@ Support level of every feature, per backend, as of 2026-11-05. Backed by the int
 | — | Does not apply |
 | † | Covered by unit tests only (not exercised against the live service) |
 
-Backends: **Forgejo** (≥ 15.0.0, primary), **GitHub** (github.com, GitHub Enterprise Server via `WithEnterpriseURL`), **Bitbucket** (Bitbucket Cloud, REST 2.0).
+Backends: **Forgejo** (≥ 15.0.0, primary), **GitHub** (github.com, GitHub Enterprise Server via `WithEnterpriseURL`), **Bitbucket** (Bitbucket Cloud, REST 2.0), **GitLab** (gitlab.com and self-managed, REST v4; free tier tested). The detailed tables below cover the first three; GitLab's details are in [their own section](#gitlab).
 
 ## Summary
 
-| Area | Forgejo | GitHub | Bitbucket |
-|---|---|---|---|
-| Repositories | ✅ | ✅ | ✅ owner = workspace |
-| Branches and tags | ✅ | ✅ | ✅ no branch rename |
-| Branch protection | ✅ protection rules | ✅ rulesets (free plans: public repositories) | ✅ branch restrictions |
-| Tag protection | ✅ | ✅ rulesets | ❌ |
-| Releases and assets | ✅ plus external assets | ✅ | ❌ |
-| Pull requests and reviews | ✅ | ✅ drafts and auto-merge via GraphQL | ✅ no reopening, no auto-merge |
-| Issues, labels, milestones, comments | ✅ | ✅ | ❌ issue tracker retired by Atlassian |
-| Webhooks (repository, organisation/workspace) | ✅ | ✅ | ✅ |
-| Receiving and verifying deliveries | ✅ | ✅ | ⚠️ from documentation, not yet checked against live deliveries |
-| Reading users, organisations, teams (`Users()`, `Orgs()`, `Teams()`) | ✅ | ✅ | ⚠️ the authenticated user (`Me`) only |
-| Managing users, organisations, teams (`Admin`) | ✅ | — | — |
-| CI secrets and variables (`CI`) | ✅ | ✅ | ✅ |
-| CI workflow runs (`WorkflowRuns`, `WorkflowArtifacts`) | ⚠️ grows by version, 15 to 17 | ✅ | ❌ not yet |
-| CI runners (`Runners`) | ✅ | ✅ single-use registration | ❌ |
-| A commit's CI state (`CommitStatuses`) | ✅ | ✅ statuses and check runs | ✅ |
-| Commit history and changed files (`Commits()`) | ⚠️ no per-file line counts, no renames, no date filter | ✅ | ⚠️ no date filter |
-| Own account: e-mail addresses, SSH and GPG keys, profile, tokens (`Account`) | ✅ | ✅ no avatar, no tokens | ⚠️ e-mail addresses read-only, no profile, no tokens |
-| Collaborators (`Collaborators`) | ✅ | ⚠️ new collaborators are usually invited | ✅ |
-| Push mirrors and mirror sync (`Mirrors`) | ✅ | ❌ | ❌ |
+| Area | Forgejo | GitHub | Bitbucket | GitLab |
+|---|---|---|---|---|
+| Repositories | ✅ | ✅ | ✅ owner = workspace | ✅ owner = namespace, nested groups |
+| Branches and tags | ✅ | ✅ | ✅ no branch rename | ✅ no branch rename |
+| Branch protection | ✅ protection rules | ✅ rulesets (free plans: public repositories) | ✅ branch restrictions | ⚠️ protected branches: who pushes and merges, force push; approvals and checks are elsewhere |
+| Tag protection | ✅ | ✅ rulesets | ❌ | ⚠️ nobody or listed users (paid); roles read as an empty allowlist |
+| Releases and assets | ✅ plus external assets | ✅ | ❌ | ⚠️ no drafts, no prereleases; assets are links, uploads go to the package registry |
+| Pull requests and reviews | ✅ | ✅ drafts and auto-merge via GraphQL | ✅ no reopening, no auto-merge | ⚠️ merge requests; the project's merge method or squash; no "request changes" |
+| Issues, labels, milestones, comments | ✅ | ✅ | ❌ issue tracker retired by Atlassian | ⚠️ issues numbered apart from merge requests; group labels |
+| Webhooks (repository, organisation/workspace) | ✅ | ✅ | ✅ | ✅ project and group hooks |
+| Receiving and verifying deliveries | ✅ | ✅ | ⚠️ from documentation, not yet checked against live deliveries | ⚠️ from documentation (secret token, not a signature) |
+| Reading users, organisations, teams (`Users()`, `Orgs()`, `Teams()`) | ✅ | ✅ | ⚠️ the authenticated user (`Me`) only | ⚠️ `Me`, `Get` and group labels only |
+| Managing users, organisations, teams (`Admin`) | ✅ | — | — | ❌ not yet (self-managed, Phase 2) |
+| CI secrets and variables (`CI`) | ✅ | ✅ | ✅ | ⚠️ secrets are masked and hidden variables (17.4+, maskable values only) |
+| CI workflow runs (`WorkflowRuns`, `WorkflowArtifacts`) | ⚠️ grows by version, 15 to 17 | ✅ | ❌ not yet | ❌ not yet (pipelines, Phase 2) |
+| CI runners (`Runners`) | ✅ | ✅ single-use registration | ❌ | ❌ not yet |
+| A commit's CI state (`CommitStatuses`) | ✅ | ✅ statuses and check runs | ✅ | ✅ external statuses |
+| Commit history and changed files (`Commits()`) | ⚠️ no per-file line counts, no renames, no date filter | ✅ | ⚠️ no date filter | ⚠️ no author filter; patch format rebuilt from the API |
+| Own account: e-mail addresses, SSH and GPG keys, profile, tokens (`Account`) | ✅ | ✅ no avatar, no tokens | ⚠️ e-mail addresses read-only, no profile, no tokens | ❌ not yet |
+| Collaborators (`Collaborators`) | ✅ | ⚠️ new collaborators are usually invited | ✅ | ✅ project members (read = Reporter, write = Developer, admin = Maintainer) |
+| Push mirrors and mirror sync (`Mirrors`) | ✅ | ❌ | ❌ | ❌ not yet |
 
 ## Connecting
 
-| Feature | Forgejo | GitHub | Bitbucket |
-|---|---|---|---|
-| Token authentication | ✅ `Authorization: token` | ✅ bearer | ✅ bearer (access tokens); Atlassian API tokens through basic auth with the account e-mail (`APIToken`) |
-| Username + password / app password | ✅ | ❌ (GitHub removed it) | ✅ |
-| Two-factor code with basic auth (`BasicAuthOTP`, `BasicAuthOTPFunc`) | ✅ | — | — |
-| Acting as another user (`WithSudo`, site admins) | ✅ | ❌ | ❌ |
-| Anonymous access | ✅ | ✅ | ✅ |
-| Self-hosted instances | ✅ any base URL | ✅ GitHub Enterprise Server | ❌ Cloud only (Data Center is a different API) |
-| Server version check | ✅ refuses < 15.0.0 | — | — |
-| Custom HTTP client, user agent | ✅ | ✅ | ✅ |
-| Retries on transient errors (`WithRetry`) | ✅ also the 405 on a merge during checks | ✅† also the 409 after `AutoInit` | ✅† |
-| Rate-limit reset as data (`APIError.RetryAt`) | ✅ `Retry-After` (Forgejo sends no rate-limit headers) | ✅† | ✅† `Retry-After` |
+| Feature | Forgejo | GitHub | Bitbucket | GitLab |
+|---|---|---|---|---|
+| Token authentication | ✅ `Authorization: token` | ✅ bearer | ✅ bearer (access tokens); Atlassian API tokens through basic auth with the account e-mail (`APIToken`) | ✅ personal, group or project access token (scope `api`) |
+| Username + password / app password | ✅ | ❌ (GitHub removed it) | ✅ | ❌ |
+| Two-factor code with basic auth (`BasicAuthOTP`, `BasicAuthOTPFunc`) | ✅ | — | — | — |
+| Acting as another user (`WithSudo`, site admins) | ✅ | ❌ | ❌ | ✅† `WithSudo` (administrator token with the sudo scope) |
+| Anonymous access | ✅ | ✅ | ✅ | ✅ |
+| Self-hosted instances | ✅ any base URL | ✅ GitHub Enterprise Server | ❌ Cloud only (Data Center is a different API) | ✅ any base URL, relative root included |
+| Server version check | ✅ refuses < 15.0.0 | — | — | ❌ not yet |
+| Custom HTTP client, user agent | ✅ | ✅ | ✅ | ✅ |
+| Retries on transient errors (`WithRetry`) | ✅ also the 405 on a merge during checks | ✅† also the 409 after `AutoInit` | ✅† | ✅ |
+| Rate-limit reset as data (`APIError.RetryAt`) | ✅ `Retry-After` (Forgejo sends no rate-limit headers) | ✅† | ✅† `Retry-After` | ✅† `Retry-After` |
 
 ## Repositories
 
@@ -404,3 +404,25 @@ The GitHub checks marked † need a second account, which would receive a real i
 | Sync push mirrors | ⚠️ all at once; stops at the first failure | ❌ | ❌ |
 | Sync a pull mirror | ✅ queued | ❌ | ❌ |
 | Create a pull mirror (migration) | ❌ not in the library | ❌ | ❌ |
+
+## GitLab
+
+Checked against gitlab.com (free tier) on 2026-12-23 with the shared integration checks, in a user namespace, a group and a subgroup (nested owner), and with group labels, group variables and group webhooks. Self-managed instances and collaborators (no second user) are not exercised yet (†). Claims marked (verify) come from GitLab's documentation only.
+
+| Area | Support |
+|---|---|
+| Owners | Users and groups, nested at any depth (`acme/platform/backend` is owned by `acme/platform`). `local.NestedOwners()` reads them from a clone. |
+| Repositories | Projects, named by their path. `Edit` with `Name` renames path and display name. No gitignore or license templates, no template flag, no website (`ErrNotSupported`). Features: issues, wiki, merge requests, CI (Actions), releases, packages. Merge settings: exactly one of `MergeCommit`, `RebaseMerge`, `FastForwardOnly` (GitLab's merge method), plus `Squash` and `DeleteBranch`. `Delete` removes the project for good, also where GitLab only marks it for deletion. |
+| Branches and tags | No rename. `Compare` takes two comparisons; GitLab caps the commits a comparison lists (verify). |
+| Branch protection | Push and merge allowlists by role: `nil` = Developers, empty = Maintainers (or nobody, with `ApplyToAdmins`), users = those users (paid tier†). Force pushes. Approvals, status checks, signed commits, linear history, file patterns, teams: `ErrNotSupported`. Maintainers can still delete a protected branch through the API. Moving a rule to another pattern creates the new rule, then deletes the old one. |
+| Tag protection | Empty allowlist = nobody may create matching tags; users need a paid tier†. `Edit` deletes and recreates the rule. |
+| Releases | Addressed by tag on GitLab; IDs come from its GraphQL API (one more request). No drafts, no prereleases, no tag change, no generated notes, no latest flag. Assets are release links: `UploadAsset` stores the file in the generic package registry (package `release-assets`, version the tag) and links it; `DeleteAsset` removes both, and `Delete` the release's uploaded files; `GetAsset` reads the size from the registry. External assets are plain links. |
+| Merge requests | Drafts by title prefix (`Draft:`). `Merge`: the project's method (`MergeMethodMerge`) or `MergeMethodSquash`; `WhenChecksSucceed` is auto-merge, which merges at once when no pipeline runs. Reviews are reviewer states and approvals, without IDs of their own or bodies; authors may approve their own (a project setting). "Request changes": `ErrNotSupported`. Patch format built from the commits. Line comments on added or removed lines, at the head or on one commit; multi-line comments: `ErrNotSupported`. Heads from forks: `ErrNotSupported` for now. |
+| Issues | Numbered apart from merge requests: `Issues()` never reaches a merge request. Unknown labels are refused (GitLab would create them). `EditComment`, `DeleteComment` find the comment's issue in the project's events. Lock takes no reason. Milestones report no issue counts. |
+| Labels | Project labels, plus the inherited group labels in `List`. Group labels through `Orgs().Labels()`; a user has none (empty list). |
+| Webhooks | Flags: push, tag push (create/delete), issues, notes (issue_comment), merge requests (pull_request and pull_request_review), releases, wiki, pipelines (workflow_run), jobs (workflow_job), and GitLab's own flag names. JSON only, no type, no "inactive" (GitLab disables failing hooks itself, which `Active` reports). Secret = GitLab's token; `AuthorizationHeader` is a custom header; `BranchFilter` is a wildcard on push events. `Ping` counts a delivery the target refused as sent. No delivery history. Group hooks with `OrgHooks` (also on gitlab.com's free tier), with the group flags `member_events`, `project_events`, `subgroup_events`. |
+| Receiving webhooks | `X-Gitlab-Token` compared to the secret; push, merge request, approval, issue, note, release deliveries decoded from GitLab's documentation; pipelines and jobs left in `Payload`. |
+| CI | Variables of a project, an environment scope (the environment must exist, unless the scope holds a wildcard) or a group. Secrets are masked and hidden variables (GitLab 17.4+): values of 8 characters or more from GitLab's maskable alphabet. No user scope, no per-repository access lists. |
+| Commits | History with `Since`, `Until`, `Path`, `Exclude` (a comparison, then filtered); no author filter. Statuses: external ones, `error` is GitLab's canceled; no warnings. |
+| Collaborators | Direct project members; `Get` also finds inherited ones. Triage and maintain: `ErrNotSupported`. No invitations. |
+| Not yet (Phase 2) | Pipelines and jobs as workflow runs, artifacts, logs, runners, tokens and account, push mirrors, users and groups administration (self-managed), system hooks. Teams and server-side git hooks: never. |

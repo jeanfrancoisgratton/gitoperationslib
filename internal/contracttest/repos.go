@@ -68,6 +68,11 @@ type WorkflowEnv struct {
 // differs most (no releases, issues or tag protection; final declines).
 func isBitbucket(env Env) bool { return env.Client.Backend() == gitoperationslib.BackendBitbucket }
 
+// isGitLab reports whether env tests the GitLab backend (no gitignore or
+// license templates, no website, one merge method per project, issues and
+// merge requests numbered apart).
+func isGitLab(env Env) bool { return env.Client.Backend() == gitoperationslib.BackendGitLab }
+
 // unsupported checks that a backend without capability c reports
 // ErrNotSupported from call, and tells the caller to stop.
 func unsupported(t *testing.T, env Env, c gitoperationslib.Capability, call func() error) bool {
@@ -218,7 +223,7 @@ func orgRepoLifecycle(t *testing.T, env Env) {
 		Owner: env.Org, Description: "gitoperationslib integration test",
 		AutoInit: true, Gitignores: []string{"Go"}, License: "MIT",
 	}
-	if isBitbucket(env) { // no gitignore or license templates
+	if isBitbucket(env) || isGitLab(env) { // no gitignore or license templates
 		opts.Gitignores, opts.License = nil, ""
 	}
 	created, name := create(t, ctx, env, opts)
@@ -256,10 +261,14 @@ func orgRepoLifecycle(t *testing.T, env Env) {
 	}
 
 	newName := *name + "-renamed"
+	website := gitoperationslib.Ptr("https://example.com")
+	if isGitLab(env) { // no website field
+		website = nil
+	}
 	var edited *gitoperationslib.Repo
 	err = retryConflict(ctx, t, func() (err error) {
 		edited, err = repos.Edit(ctx, env.Org, *name, gitoperationslib.EditRepoOptions{
-			Name: &newName, Description: gitoperationslib.Ptr("edited"), Website: gitoperationslib.Ptr("https://example.com"),
+			Name: &newName, Description: gitoperationslib.Ptr("edited"), Website: website,
 		})
 		return err
 	})
@@ -267,7 +276,7 @@ func orgRepoLifecycle(t *testing.T, env Env) {
 		t.Fatal(err)
 	}
 	*name = newName
-	if edited.Name != newName || edited.Description != "edited" || edited.Website != "https://example.com" {
+	if edited.Name != newName || edited.Description != "edited" || (website != nil && edited.Website != *website) {
 		t.Errorf("edited = %+v", edited)
 	}
 
@@ -355,6 +364,9 @@ func repoFeatures(t *testing.T, env Env) {
 	// Merge settings both forges have; Forgejo ignores them while pull requests are
 	// off, so the library refuses that.
 	merge := gitoperationslib.MergeSettings{MergeCommit: gitoperationslib.Ptr(false), Squash: gitoperationslib.Ptr(true), DeleteBranch: gitoperationslib.Ptr(true)}
+	if isGitLab(env) { // one merge method, turned on rather than the others off
+		merge = gitoperationslib.MergeSettings{FastForwardOnly: gitoperationslib.Ptr(true), Squash: gitoperationslib.Ptr(true), DeleteBranch: gitoperationslib.Ptr(true)}
+	}
 	if env.Client.Backend() == gitoperationslib.BackendForgejo {
 		if _, err := repos.Edit(ctx, env.Org, *name, gitoperationslib.EditRepoOptions{Merge: merge}); err == nil {
 			t.Error("merge settings with pull requests off accepted")
@@ -364,7 +376,11 @@ func repoFeatures(t *testing.T, env Env) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := merged.Merge; !is(m.MergeCommit, false) || !is(m.Squash, true) || !is(m.DeleteBranch, true) || !is(m.Rebase, true) {
+	if m := merged.Merge; isGitLab(env) {
+		if !is(m.MergeCommit, false) || !is(m.FastForwardOnly, true) || !is(m.Squash, true) || !is(m.DeleteBranch, true) {
+			t.Errorf("merge = %+v", m)
+		}
+	} else if !is(m.MergeCommit, false) || !is(m.Squash, true) || !is(m.DeleteBranch, true) || !is(m.Rebase, true) {
 		t.Errorf("merge = %+v", m)
 	}
 	if got, err := repos.Get(ctx, env.Org, *name); err != nil || !is(got.Merge.Squash, true) || !is(got.Merge.DeleteBranch, true) {
@@ -380,6 +396,9 @@ func repoFeatures(t *testing.T, env Env) {
 		"merge":    {Merge: gitoperationslib.MergeSettings{FastForwardOnly: gitoperationslib.Ptr(true)}},
 		"settings": {IssueTracker: gitoperationslib.IssueTrackerSettings{TimeTracking: gitoperationslib.Ptr(false)}},
 	} {
+		if isGitLab(env) && label == "merge" {
+			opts = gitoperationslib.EditRepoOptions{Merge: gitoperationslib.MergeSettings{Rebase: gitoperationslib.Ptr(true)}}
+		}
 		if env.Client.Backend() == gitoperationslib.BackendForgejo {
 			if label == "merge" {
 				opts = gitoperationslib.EditRepoOptions{Merge: gitoperationslib.MergeSettings{AutoMerge: gitoperationslib.Ptr(true)}}

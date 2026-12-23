@@ -116,6 +116,8 @@ func PullRequests(t *testing.T, env Env) {
 		}
 	case bb:
 		t.Errorf("self-approval on Bitbucket: %v", err)
+	case isGitLab(env): // a project setting on GitLab, which allows it by default
+		t.Logf("self-approval: %+v, %v", selfApproval, err)
 	case err == nil:
 		t.Error("approving one's own pull request succeeded")
 	default:
@@ -182,6 +184,12 @@ func PullRequests(t *testing.T, env Env) {
 		if !errors.Is(err, gitoperationslib.ErrNotSupported) {
 			t.Errorf("auto-merge on Bitbucket: err = %v, want ErrNotSupported", err)
 		}
+	} else if isGitLab(env) {
+		// Without a pipeline, GitLab merges at once; with one running, it schedules
+		check(err)
+		if cur, err := prs.Get(ctx, owner, *repo, auto.Number); err == nil && !cur.Merged {
+			check(prs.CancelAutoMerge(ctx, owner, *repo, auto.Number))
+		}
 	} else if isForgejo {
 		check(err)
 		check(prs.CancelAutoMerge(ctx, owner, *repo, auto.Number))
@@ -202,7 +210,15 @@ func PullRequests(t *testing.T, env Env) {
 
 	// Every merge method the backend supports, each on a fresh branch.
 	methods := []gitoperationslib.MergeMethod{gitoperationslib.MergeMethodMerge, gitoperationslib.MergeMethodSquash, gitoperationslib.MergeMethodRebase}
-	if isForgejo || bb {
+	if isGitLab(env) {
+		// The project's merge method decides: only it (merge) and squashing can be asked
+		methods = methods[:2]
+		for _, m := range []gitoperationslib.MergeMethod{gitoperationslib.MergeMethodRebase, gitoperationslib.MergeMethodFastForwardOnly} {
+			if err := prs.Merge(ctx, owner, *repo, pr.Number, gitoperationslib.MergeOptions{Method: m}); !errors.Is(err, gitoperationslib.ErrNotSupported) {
+				t.Errorf("%s on GitLab: err = %v, want ErrNotSupported", m, err)
+			}
+		}
+	} else if isForgejo || bb {
 		methods = append(methods, gitoperationslib.MergeMethodRebaseMerge, gitoperationslib.MergeMethodFastForwardOnly)
 	} else if err := prs.Merge(ctx, owner, *repo, pr.Number, gitoperationslib.MergeOptions{Method: gitoperationslib.MergeMethodFastForwardOnly}); !errors.Is(err, gitoperationslib.ErrNotSupported) {
 		t.Errorf("fast-forward-only on %s: err = %v, want ErrNotSupported", env.Client.Backend(), err)

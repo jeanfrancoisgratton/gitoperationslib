@@ -166,6 +166,9 @@ func Issues(t *testing.T, env Env) {
 
 	// A pull request found under an issue's number: told apart, and protected.
 	t.Run("pull request number", func(t *testing.T) {
+		if isGitLab(env) {
+			t.Skip("GitLab numbers issues and merge requests apart: a merge request's number is another issue's")
+		}
 		got, err := issues.Get(ctx, owner, *repo, pr.Number)
 		check(err)
 		if !got.IsPullRequest {

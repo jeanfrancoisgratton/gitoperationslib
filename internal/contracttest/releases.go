@@ -30,15 +30,22 @@ func Releases(t *testing.T, env Env) {
 		}
 	}
 
-	// A draft for a new tag: assets are uploaded before publishing.
+	// A draft for a new tag: assets are uploaded before publishing. GitLab has
+	// no drafts: its release is published at once.
+	gitlab := isGitLab(env)
+	if gitlab {
+		if _, err := rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v0.0.1", Draft: true}); !errors.Is(err, gitoperationslib.ErrNotSupported) {
+			t.Errorf("draft on GitLab: err = %v, want ErrNotSupported", err)
+		}
+	}
 	var draft *gitoperationslib.Release
 	check(retryConflict(ctx, t, func() (err error) {
 		draft, err = rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{
-			TagName: "v1.0.1", Name: "1.0.1", Body: "Release notes", Draft: true,
+			TagName: "v1.0.1", Name: "1.0.1", Body: "Release notes", Draft: !gitlab,
 		})
 		return err
 	}))
-	if !draft.Draft || draft.TagName != "v1.0.1" || draft.Name != "1.0.1" || draft.Body != "Release notes" || !draft.PublishedAt.IsZero() {
+	if draft.Draft == gitlab || draft.TagName != "v1.0.1" || draft.Name != "1.0.1" || draft.Body != "Release notes" || draft.PublishedAt.IsZero() != !gitlab {
 		t.Errorf("draft = %+v", draft)
 	}
 
@@ -85,7 +92,7 @@ func Releases(t *testing.T, env Env) {
 		t.Errorf("after delete, ListAssets = %+v", assets.Items)
 	}
 
-	// Publish.
+	// Publish (a no-op on GitLab).
 	published, err := rels.Edit(ctx, owner, *repo, draft.ID, gitoperationslib.EditReleaseOptions{Draft: gitoperationslib.Ptr(false)})
 	check(err)
 	if published.Draft || published.PublishedAt.IsZero() || len(published.Assets) != 1 {
@@ -110,13 +117,25 @@ func Releases(t *testing.T, env Env) {
 		t.Errorf("DownloadAssetByName of a missing asset: err = %v", err)
 	}
 
-	// A prerelease does not become the latest release.
-	pre, err := rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v1.1.0-rc1", Prerelease: true})
-	check(err)
+	// A prerelease does not become the latest release. GitLab has none: its
+	// latest release is the one released last.
+	var pre *gitoperationslib.Release
+	want := published.ID
+	if gitlab {
+		if _, err := rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v1.1.0-rc1", Prerelease: true}); !errors.Is(err, gitoperationslib.ErrNotSupported) {
+			t.Errorf("prerelease on GitLab: err = %v, want ErrNotSupported", err)
+		}
+		pre, err = rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v1.1.0"})
+		check(err)
+		want = pre.ID
+	} else {
+		pre, err = rels.Create(ctx, owner, *repo, gitoperationslib.CreateReleaseOptions{TagName: "v1.1.0-rc1", Prerelease: true})
+		check(err)
+	}
 	latest, err := rels.Latest(ctx, owner, *repo)
 	check(err)
-	if latest.ID != published.ID {
-		t.Errorf("Latest = %s, want v1.0.1", latest.TagName)
+	if latest.ID != want {
+		t.Errorf("Latest = %s", latest.TagName)
 	}
 	// GitHub's list endpoint lags slightly behind writes.
 	var listed int

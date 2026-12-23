@@ -168,6 +168,9 @@ func (c *commitJSON) toCommit() Commit {
 // Push decodes a "push" delivery. For Bitbucket, which can update several
 // refs in one delivery, it decodes the first change.
 func (e *Event) Push() (*PushEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabPush()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		if e.Name != "push" {
 			return nil, fmt.Errorf("webhook: %s delivery is not a push event", e.Key)
@@ -267,6 +270,9 @@ func (pr *prJSON) toPullRequest() gitoperationslib.PullRequest {
 // PullRequest decodes a "pull_request" delivery (on Bitbucket, any
 // "pullrequest:…" delivery, reviews included).
 func (e *Event) PullRequest() (*PullRequestEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabPullRequest()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		if !isBitbucketPR(e.Key) {
 			return nil, fmt.Errorf("webhook: %s delivery is not a pull request event", e.Key)
@@ -287,6 +293,9 @@ func (e *Event) PullRequest() (*PullRequestEvent, error) {
 // Release decodes a "release" delivery. Assets are not included. Bitbucket
 // has no releases.
 func (e *Event) Release() (*ReleaseEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabRelease()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return nil, fmt.Errorf("webhook: Bitbucket has no release events (got %s)", e.Key)
 	}
@@ -390,6 +399,9 @@ func (i *issueJSON) toIssue() gitoperationslib.Issue {
 
 // Issues decodes an "issues" delivery. Bitbucket has no issues.
 func (e *Event) Issues() (*IssuesEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabIssues()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return nil, fmt.Errorf("webhook: Bitbucket has no issue events (got %s)", e.Key)
 	}
@@ -406,6 +418,9 @@ func (e *Event) Issues() (*IssuesEvent, error) {
 // IssueComment decodes an "issue_comment" delivery. On Bitbucket, those are the
 // comments on a pull request that are not on one of its lines.
 func (e *Event) IssueComment() (*IssueCommentEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabIssueComment()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return e.bitbucketIssueComment()
 	}
@@ -443,6 +458,9 @@ var forgejoReviews = map[string]gitoperationslib.ReviewState{
 
 // Review decodes a "pull_request_review" delivery.
 func (e *Event) Review() (*ReviewEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabReview()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return e.bitbucketReview()
 	}
@@ -482,6 +500,9 @@ func (e *Event) Review() (*ReviewEvent, error) {
 // ReviewComment decodes a "pull_request_review_comment" delivery, which Forgejo
 // does not send.
 func (e *Event) ReviewComment() (*ReviewCommentEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return e.gitlabReviewComment()
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return e.bitbucketReviewComment()
 	}
@@ -535,6 +556,9 @@ func (e *Event) ReviewComment() (*ReviewCommentEvent, error) {
 }
 
 func (e *Event) ref(want string) (*RefEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return nil, fmt.Errorf("webhook: GitLab has no %s events: it reports them as a push, with no old or new commit (got %s)", want, e.Key)
+	}
 	if e.Forge == gitoperationslib.BackendBitbucket {
 		return nil, fmt.Errorf("webhook: Bitbucket has no %s events: it reports them as a push, with no old or new commit (got %s)", want, e.Key)
 	}
@@ -622,6 +646,9 @@ func (r *forgejoRunJSON) toRun() WorkflowRun {
 // 17: the older action_run_* events keep their names, with the fields of Forgejo's
 // run in Event.Payload.
 func (e *Event) WorkflowRun() (*WorkflowRunEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return nil, fmt.Errorf("webhook: GitLab pipeline and job deliveries are not decoded yet (%s): read Payload", e.Key)
+	}
 	if e.Forge == gitoperationslib.BackendForgejo {
 		var p struct {
 			Action string         `json:"action"`
@@ -664,6 +691,9 @@ func (e *Event) WorkflowRun() (*WorkflowRunEvent, error) {
 
 // WorkflowJob decodes a "workflow_job" delivery.
 func (e *Event) WorkflowJob() (*WorkflowJobEvent, error) {
+	if e.Forge == gitoperationslib.BackendGitLab {
+		return nil, fmt.Errorf("webhook: GitLab pipeline and job deliveries are not decoded yet (%s): read Payload", e.Key)
+	}
 	if e.Forge == gitoperationslib.BackendForgejo {
 		var p struct {
 			Action string `json:"action"`

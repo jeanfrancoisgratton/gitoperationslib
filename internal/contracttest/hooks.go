@@ -81,13 +81,21 @@ func Webhooks(t *testing.T, env Env) {
 	editOpts := gitoperationslib.EditWebhookOptions{
 		URL: &newURL, ContentType: &form, Events: []gitoperationslib.HookEvent{newEvent}, Active: gitoperationslib.Ptr(false),
 	}
+	gitlab := isGitLab(env)
 	if bb { // JSON only; no branch creation event (pushes cover it)
 		form, newEvent = gitoperationslib.HookContentJSON, gitoperationslib.HookEventFork
 		editOpts.ContentType, editOpts.Events = nil, []gitoperationslib.HookEvent{newEvent}
 	}
+	if gitlab { // JSON only, and a webhook cannot be turned off
+		if _, err := hooks.Edit(ctx, scope, hook.ID, editOpts); !errors.Is(err, gitoperationslib.ErrNotSupported) {
+			t.Errorf("form content or inactive on GitLab: err = %v, want ErrNotSupported", err)
+		}
+		form = gitoperationslib.HookContentJSON
+		editOpts.ContentType, editOpts.Active = nil, nil
+	}
 	edited, err := hooks.Edit(ctx, scope, hook.ID, editOpts)
 	check(err)
-	if edited.URL != newURL || edited.ContentType != form || edited.Active || !slices.Contains(edited.Events, newEvent) ||
+	if edited.URL != newURL || edited.ContentType != form || edited.Active != gitlab || !slices.Contains(edited.Events, newEvent) ||
 		slices.Contains(edited.Events, gitoperationslib.HookEventPush) {
 		t.Errorf("edited = %+v", edited)
 	}
@@ -148,8 +156,12 @@ func Webhooks(t *testing.T, env Env) {
 	}
 
 	// Everything: a server that dropped names would give an error here.
+	inactive := gitoperationslib.Ptr(false)
+	if gitlab { // cannot be turned off
+		inactive = nil
+	}
 	everything, err := hooks.Create(ctx, scope, gitoperationslib.CreateWebhookOptions{
-		URL: HookURL, Events: []gitoperationslib.HookEvent{gitoperationslib.HookEventAll}, Active: gitoperationslib.Ptr(false),
+		URL: HookURL, Events: []gitoperationslib.HookEvent{gitoperationslib.HookEventAll}, Active: inactive,
 	})
 	check(err)
 	if len(everything.Events) == 0 || !slices.Contains(everything.Events, gitoperationslib.HookEventAll) && !slices.Contains(everything.Events, gitoperationslib.HookEventPush) {

@@ -10,13 +10,28 @@ change the public API.
 (*placeholder for future releases, work in progress, etc*)
 
 ## [1.12.0] — 2026-12-23
-GitLab groundwork: owners of any depth, and a GitLab backend that does nothing yet.
+GitLab, the fourth backend: gitlab.com and self-managed instances, with owners nested at any depth.
 
 ### Added
-- **`gitlab` package** (`gitlab.New(token, opts...)`, `WithBaseURL`, `WithHTTPClient`, `WithUserAgent`, `WithRetry`),
-  and **`BackendGitLab`**: a stub, so that callers can be wired to it. Every area answers `ErrNotSupported` and
-  `Capabilities()` is empty; no request is made. `WithBaseURL` takes a self-managed instance's web address, relative
-  root included; the default is gitlab.com.
+- **`gitlab` package** and **`BackendGitLab`**: the GitLab backend, on GitLab's official SDK
+  (`gitlab.com/gitlab-org/api/client-go`), checked against gitlab.com with the shared integration suites.
+  - `gitlab.New(token, opts...)`, with `WithBaseURL` (a self-managed instance's web address, relative root
+    included; default gitlab.com), `WithSudo`, `WithHTTPClient`, `WithUserAgent`, `WithRetry`; `Client.Version`.
+  - Areas: repositories (projects; owners are users or groups at any depth), branches and tags, branch and tag
+    protection (by role; force pushes), merge requests (drafts, merge or squash, auto-merge, reviewers, approvals,
+    diffs, patches, files, commits, line comments), issues with comments, labels (and group labels through
+    `Orgs().Labels()`), milestones, releases (uploads to the generic package registry, then a release link; external
+    links), project and group webhooks, project members as collaborators, CI variables and secrets (masked and hidden
+    variables; project, environment scope, group), commit history, diffs and statuses, `Users().Me` and `Get`.
+  - Refused with `ErrNotSupported`, by design: teams, branch rename, server-side git hooks, draft releases and
+    prereleases, "request changes", approvals and status checks in branch rules (GitLab keeps them elsewhere).
+    Paid-tier features are left to the server to refuse.
+  - Not written yet: pipelines and jobs (workflow runs, artifacts, logs), runners, the own account and tokens,
+    mirrors, administration and system hooks.
+  - What differs, area by area, is in `__docs/support_grid.md` (section GitLab).
+- **`webhook`**: GitLab deliveries (`X-Gitlab-Event`), verified by their secret token (`X-Gitlab-Token`, compared in
+  constant time: GitLab does not sign); push, merge request, approval, issue, note and release payloads decoded.
+  Written from GitLab's documentation, not yet checked against live deliveries.
 - **`local.ParseRemoteURLNested`**: `ParseRemoteURL` with an owner of any depth, for GitLab's groups and subgroups
   (`git@gitlab.com:acme/platform/backend.git` is owned by `acme/platform`).
 - **`local.NestedOwners()`**, an option of `Repo.RepoOn`: reads nested owners, and first drops the server URL's path

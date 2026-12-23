@@ -1,7 +1,7 @@
 // Package gitoperationslib wraps git forge operations behind a common set of
 // interfaces. Forgejo is the primary backend; GitHub and Bitbucket Cloud are
-// supported where their APIs overlap; the GitLab backend is a stub for now.
-// Operations a backend cannot perform return an error matching
+// supported where their APIs overlap, and so is GitLab (gitlab.com and
+// self-managed). Operations a backend cannot perform return an error matching
 // ErrNotSupported.
 //
 // Create a client with forgejo.New, github.New, bitbucket.New or gitlab.New; the webhook

@@ -1,6 +1,6 @@
-// Package webhook receives webhook deliveries from Forgejo, GitHub and
-// Bitbucket Cloud: it verifies their signature, identifies the forge and
-// event, and decodes the common payloads. It does not depend on any backend.
+// Package webhook receives webhook deliveries from Forgejo, GitHub, Bitbucket
+// Cloud and GitLab: it verifies their signature (GitLab's secret token),
+// identifies the forge and event, and decodes the common payloads. It does not depend on any backend.
 //
 //	http.Handle("/hooks", webhook.Handler(secret, func(ctx context.Context, ev *webhook.Event) error {
 //		if ev.Name == "push" {
@@ -38,16 +38,28 @@ var (
 	// ErrInvalidSignature is returned when the signature does not match.
 	ErrInvalidSignature = errors.New("webhook: invalid signature")
 	// ErrUnknownForge is returned when no known event header is present.
-	ErrUnknownForge = errors.New("webhook: not a Forgejo, GitHub or Bitbucket delivery")
+	ErrUnknownForge = errors.New("webhook: not a Forgejo, GitHub, Bitbucket or GitLab delivery")
 )
 
 // Verify checks a delivery's HMAC-SHA256 signature. GitHub and Forgejo send
 // X-Hub-Signature-256 ("sha256=<hex>"), Bitbucket sends X-Hub-Signature
 // with the same format; Forgejo's own X-Forgejo-Signature (bare hex) is used
 // when neither is present. GitHub's legacy SHA-1 X-Hub-Signature is ignored.
+// GitLab signs nothing: its X-Gitlab-Token must be the secret itself, compared
+// in constant time.
 func Verify(body []byte, h http.Header, secret []byte) error {
 	if len(secret) == 0 {
 		return errors.New("webhook: empty secret")
+	}
+	if h.Get("X-Gitlab-Event") != "" {
+		token := h.Get("X-Gitlab-Token")
+		if token == "" {
+			return ErrMissingSignature
+		}
+		if !hmac.Equal([]byte(token), secret) {
+			return ErrInvalidSignature
+		}
+		return nil
 	}
 	var sig string
 	if s := h.Get("X-Hub-Signature-256"); s != "" {
@@ -120,6 +132,8 @@ func Decode(h http.Header, body []byte) (*Event, error) {
 		ev.Forge, ev.Name, ev.Delivery = gitoperationslib.BackendGitHub, h.Get("X-GitHub-Event"), h.Get("X-GitHub-Delivery")
 	case h.Get("X-Event-Key") != "":
 		return decodeBitbucket(h, body)
+	case h.Get("X-Gitlab-Event") != "":
+		return decodeGitLab(h, body)
 	default:
 		return nil, ErrUnknownForge
 	}
