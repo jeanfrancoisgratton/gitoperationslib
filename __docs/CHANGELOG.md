@@ -9,6 +9,19 @@ change the public API.
 ## [Unreleased]
 (*placeholder for future releases, work in progress, etc*)
 
+## [1.12.2] - 2026-12-23
+GitLab fixes, and the README covering GitLab.
+
+### Fixed
+- GitLab: `Labels().List` returned the labels a project inherits from its groups along with its own, so callers that
+  also list `Orgs().Labels()` showed group labels twice. It now lists the project's own labels; `Get`, and the labels
+  given to issues, still find the inherited ones.
+- GitLab: `Repos().Create` silently dropped `DefaultBranch` without `AutoInit` (an empty project has no branch); it now
+  returns `ErrNotSupported`, before any change.
+
+### Changed
+- README: GitLab in the overview, quick start, architecture, design choices and backend differences.
+
 ## [1.12.1] - 2026-12-23
 
 This release has no significant change and exists only to trigger the CI/CD

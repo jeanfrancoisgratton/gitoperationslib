@@ -9,7 +9,7 @@ ___
 
 A Go library for managing git forges through one set of interfaces. Write your code once against `gitoperationslib.Client` and run it against **Forgejo** (the primary backend), **GitHub**, **Bitbucket Cloud** or **GitLab**. Anything a forge cannot do is reported with a typed error. The library never skips part of a request without saying so.
 
-**Covered:** repositories, branches and tags, branch and tag protection, releases and assets (downloadable by file name), pull requests and reviews, issues (with labels, milestones and comments), webhooks (managing them, including Forgejo's user, system and default webhooks and GitHub's delivery history, and receiving, verifying and decoding deliveries), Forgejo's git hooks, reading users, organisations and teams with any token (Forgejo and GitHub), your own account (e-mail addresses, SSH and GPG keys, profile, and Forgejo access tokens), CI secrets and variables (Forgejo Actions, GitHub Actions, Bitbucket Pipelines), commit history (a server-side `git log` with each commit's changed files), and Forgejo administration (managing users, organisations, teams). Transient failures are retried, and Forgejo accounts with two-factor authentication are supported.
+**Covered:** repositories, branches and tags, branch and tag protection, releases and assets (downloadable by file name), pull requests and reviews, issues (with labels, milestones and comments), webhooks (managing them, including Forgejo's user, system and default webhooks and GitHub's delivery history, and receiving, verifying and decoding deliveries), Forgejo's git hooks, reading users, organisations and teams with any token (Forgejo and GitHub), your own account (e-mail addresses, SSH and GPG keys, profile, and Forgejo access tokens), CI secrets and variables (Forgejo Actions, GitHub Actions, Bitbucket Pipelines, GitLab CI/CD), commit history (a server-side `git log` with each commit's changed files), and Forgejo administration (managing users, organisations, teams). GitLab owners nest at any depth (`acme/platform/backend`), and a clone's remotes are read accordingly. Transient failures are retried, and Forgejo accounts with two-factor authentication are supported.
 
 ## Documentation
 
@@ -95,7 +95,11 @@ To use another forge, change only the constructor:
 ```go
 client, err := github.New(os.Getenv("GITHUB_TOKEN"))
 client, err := bitbucket.New(bitbucket.APIToken(os.Getenv("BITBUCKET_EMAIL"), os.Getenv("BITBUCKET_TOKEN")))
+client, err := gitlab.New(os.Getenv("GITLAB_TOKEN"))                                              // gitlab.com
+client, err := gitlab.New(os.Getenv("GITLAB_TOKEN"), gitlab.WithBaseURL("https://git.example.com/gitlab")) // self-managed
 ```
+
+On GitLab, an owner can be a group path: `client.Repos().List(ctx, "acme/platform", opts)`.
 
 [__docs/USAGE.md](__docs/USAGE.md) covers every area in detail.
 
@@ -131,7 +135,7 @@ gitoperationslib/             interfaces, domain types, errors, pagination  (no 
 
 How a call flows:
 
-1. A constructor (`forgejo.New`, `github.New`, `bitbucket.New`) returns a concrete `*Client` that satisfies `gitoperationslib.Client`.
+1. A constructor (`forgejo.New`, `github.New`, `bitbucket.New`, `gitlab.New`) returns a concrete `*Client` that satisfies `gitoperationslib.Client`.
 2. `Client` hands out one interface per area, every area on every backend: `Repos()`, `Branches()`, `Tags()`, `BranchProtections()`, `TagProtections()`, `Commits()`, `Collaborators()`, `Mirrors()`, `GitHooks()`, `Webhooks()`, `Releases()`, `PullRequests()`, `Issues()`, `Labels()`, `Milestones()`, `CI()`, `Account()`, `Users()`, `Orgs()`, `Teams()` and `Site()`.
 3. The backend converts the library's option structs into the forge's request and calls its API. It then converts the response back into the library's types, so no forge-specific type crosses the boundary.
 4. Error responses become a `*gitoperationslib.APIError`. Requests the forge cannot honour fail with an error matching `gitoperationslib.ErrNotSupported`.
@@ -143,7 +147,7 @@ The `webhook` package depends only on the root package, so a service that only r
 - **One interface, several forges.** The domain types model what the forges share. Features only some forges have are methods like the others, answering `ErrNotSupported` where the forge lacks them, so the shared model is not bent around one vendor and there are no type assertions. `Capabilities()` tells beforehand.
 - **Explicit refusals.** When a forge cannot do something (a merge method, an option, a whole area), the call returns `ErrNotSupported` with a `*NotSupportedError` naming the backend, the operation and the reason. A few calls also return the result along with that error: this happens when the server applied the request but silently ignored part of it, so you can see what actually happened.
 - **No third-party types in the public API.** Every exported type belongs to this library, and conversion happens inside each backend. A `go-github` major version bump therefore never breaks callers.
-- **Few dependencies.** The Forgejo and Bitbucket backends are small hand-written HTTP clients on `net/http`, not SDKs. The Forgejo SDK was rejected because of its churn, and because its minimum Go version would have become ours (see [DESIGN-NOTES.md](__docs/DESIGN-NOTES.md)). Only GitHub uses an SDK (`go-github`, pinned), plus a minimal GraphQL client for what REST cannot do: draft toggling, auto-merge and issue deletion, and `golang.org/x/crypto` to encrypt Actions secrets (the standard library has no XSalsa20-Poly1305).
+- **Few dependencies.** The Forgejo and Bitbucket backends are small hand-written HTTP clients on `net/http`, not SDKs. The Forgejo SDK was rejected because of its churn, and because its minimum Go version would have become ours (see [DESIGN-NOTES.md](__docs/DESIGN-NOTES.md)). GitHub uses an SDK (`go-github`, pinned), plus a minimal GraphQL client for what REST cannot do: draft toggling, auto-merge and issue deletion, and `golang.org/x/crypto` to encrypt Actions secrets (the standard library has no XSalsa20-Poly1305). GitLab uses its official SDK (`gitlab.com/gitlab-org/api/client-go`, pinned), with the library's own retries in place of the SDK's, plain `net/http` for streamed uploads and downloads, and a few GraphQL queries for what REST lacks (release IDs).
 - **Consistent conventions:**
   - Every call takes a `context.Context`.
   - Lists are paginated the same way everywhere (`ListOptions`, `Page[T]`, `All`).
@@ -151,7 +155,7 @@ The `webhook` package depends only on the root package, so a service that only r
   - Enums are typed (`Visibility`, `MergeMethod`, `PRState`, …), never bare strings or booleans.
   - Webhook event names follow GitHub's and are translated for the other forges.
   - Every public struct has camelCase JSON tags. Fields only some forges report, and zero times, are omitted, and secrets are never serialised. See [USAGE §3.7](__docs/USAGE.md#37-json).
-- **Safe defaults.** A zero-value `BranchProtection` blocks deletion and force pushes. Deleting, renaming or changing the permissions of an organisation's owner team is refused (`ErrOwnerTeam`), because Forgejo would otherwise let an organisation lose all its owners. Webhook signatures are compared in constant time.
+- **Safe defaults.** A zero-value `BranchProtection` blocks deletion and force pushes. Deleting, renaming or changing the permissions of an organisation's owner team is refused (`ErrOwnerTeam`), because Forgejo would otherwise let an organisation lose all its owners. Webhook signatures, and GitLab's secret tokens, are compared in constant time.
 - **Forgejo first.** Forgejo is the reference backend, and its full feature set is exposed, including features GitHub lacks: extra merge methods, file-pattern protection, external release assets, and user, organisation and team administration. The minimum supported version is checked when connecting.
 - **Verified against real servers.** One contract suite (`internal/contracttest`) runs against every backend, and it also checks that each backend fails the way its documentation says it should.
 
@@ -179,16 +183,18 @@ The library adapts where it can, and returns `ErrNotSupported` where it cannot. 
 
 Differences worth knowing before you start:
 
-- **Drafts on Forgejo** are pull requests whose title starts with `WIP:` or `[WIP]`. `Draft: true` adds the prefix, and `Title` comes back with it.
+- **Drafts on Forgejo** are pull requests whose title starts with `WIP:` or `[WIP]`, and on GitLab merge requests whose title starts with `Draft:`. `Draft: true` adds the prefix, and `Title` comes back with it.
 - **GitHub rulesets** stand in for both branch and tag protection. On free plans they only work on public repositories, and only teams (not individual users) can be exempted.
 - **Bitbucket** has no public login names. User fields hold the account's **nickname**, and inputs accept a nickname, an account ID or a `{UUID}`.
 - **Merge methods:** Forgejo has six, GitHub three (merge, squash, rebase) and Bitbucket five. GitLab merges with the project's one method, or squashes.
 - **GitLab** owners are namespaces, nested at any depth (`acme/platform/backend` is owned by `acme/platform`); `local.NestedOwners()` reads them from a clone. Pull requests are merge requests, numbered apart from issues, so `Issues()` never reaches one. GitLab has no draft releases, no teams and no branch rename; its paid-tier features are refused by the server, not worked around. Details in the [support grid](__docs/support_grid.md#gitlab).
-- **Issues:** `Delete`, and `Edit` with `State`, refuse a pull request's number (`ErrIsPullRequest`). Names in use are refused for labels and milestones (`ErrNameTaken`); on Forgejo, which allows them, the library checks first, and existing duplicates are refused by name (`ErrAmbiguousName`). Only Forgejo has organisation labels (`OrgLabels`).
-- **Release assets by name:** `Releases().DownloadAssetByName(ctx, owner, repo, tag, assetName)` downloads an asset from a tag and a file name, without IDs. The name is matched exactly. A missing asset is `ErrAssetNotFound`, and several assets of the name, which Forgejo allows, are `ErrAmbiguousAsset` with their IDs. Like `DownloadAsset`, it does not download Forgejo's external assets.
-- **Repository features and settings:** `Repo.Features` reports Actions, issues, wiki, pull requests and more, and `Create` and `Edit` set them, on Forgejo and GitHub, as `Edit` does merge methods and more settings. The result is read back, as servers can answer success and keep their own value.
-- **CI workflow runs:** on Forgejo, cancel, delete, jobs, logs and artifacts need 16, and single jobs and reruns need 17 (`ErrNotSupported` below). Bitbucket Pipelines is not implemented yet.
-- **Webhooks:** Forgejo silently drops event names it does not know, and the library reports them as an error. Its API cannot change a webhook's secret or its `package`, `action_run_*` and `workflow_*` events, so `Edit` refuses to. Workflow events need Forgejo 17. Only Forgejo has branch filters, authorization headers and webhook types.
+- **Issues:** `Delete`, and `Edit` with `State`, refuse a pull request's number (`ErrIsPullRequest`). Names in use are refused for labels and milestones (`ErrNameTaken`); on Forgejo, which allows them, the library checks first, and existing duplicates are refused by name (`ErrAmbiguousName`). Forgejo has organisation labels and GitLab group labels (`OrgLabels`); GitLab's `Labels()` lists a project's own labels, not those it inherits. On GitLab, issues and merge requests are numbered apart: `Issues()` only ever addresses issues, and `ErrIsPullRequest` never happens there.
+- **Release assets by name:** `Releases().DownloadAssetByName(ctx, owner, repo, tag, assetName)` downloads an asset from a tag and a file name, without IDs. The name is matched exactly. A missing asset is `ErrAssetNotFound`, and several assets of the name, which Forgejo allows, are `ErrAmbiguousAsset` with their IDs. Like `DownloadAsset`, it does not download Forgejo's external assets, nor GitLab's links to files hosted elsewhere.
+- **GitLab releases:** addressed by tag on GitLab, with IDs read from its GraphQL API. No drafts, no prereleases. `UploadAsset` stores the file in the project's generic package registry (package `release-assets`, version the tag) and links it to the release; `DeleteAsset` and deleting the release remove the stored files.
+- **Repository features and settings:** `Repo.Features` reports Actions, issues, wiki, pull requests and more, and `Create` and `Edit` set them, on Forgejo, GitHub and GitLab, as `Edit` does merge methods and more settings (GitLab: one merge method per project, plus squashing). The result is read back, as servers can answer success and keep their own value.
+- **CI workflow runs:** on Forgejo, cancel, delete, jobs, logs and artifacts need 16, and single jobs and reruns need 17 (`ErrNotSupported` below). Bitbucket Pipelines and GitLab pipelines are not implemented yet.
+- **CI secrets on GitLab** are masked and hidden CI/CD variables (GitLab 17.4 or later): GitLab only accepts values it can mask, 8 characters or more. Environment scopes stand for environments; a wildcard scope (`review/*`) needs no existing environment.
+- **Webhooks:** Forgejo silently drops event names it does not know, and the library reports them as an error. Its API cannot change a webhook's secret or its `package`, `action_run_*` and `workflow_*` events, so `Edit` refuses to. Workflow events need Forgejo 17. Forgejo has branch filters, authorization headers and webhook types; GitLab has the first two. GitLab subscribes by flags, which the event names map to; it does not sign deliveries, but sends the secret back in `X-Gitlab-Token`, which the `webhook` package checks.
 
 The full feature-by-feature comparison is in **[__docs/support_grid.md](__docs/support_grid.md)**. Per-call notes are in [__docs/USAGE.md](__docs/USAGE.md).
 

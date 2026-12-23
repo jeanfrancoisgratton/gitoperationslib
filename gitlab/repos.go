@@ -50,14 +50,16 @@ func (r repos) List(ctx context.Context, owner string, opts gitoperationslib.Lis
 }
 
 // Create creates a project. GitLab has no gitignore nor license templates, and
-// no template repositories set from the API: those return ErrNotSupported.
-// DefaultBranch only applies with AutoInit.
+// no template repositories set from the API: those return ErrNotSupported, as
+// does DefaultBranch without AutoInit (an empty project has no branch).
 func (r repos) Create(ctx context.Context, opts gitoperationslib.CreateRepoOptions) (*gitoperationslib.Repo, error) {
 	switch {
 	case len(opts.Gitignores) > 0 || opts.License != "":
 		return nil, notSupported("repos.create", "GitLab has no gitignore nor license templates")
 	case opts.Template:
 		return nil, notSupported("repos.create", "GitLab's template projects are set on a group, not on the project")
+	case opts.DefaultBranch != "" && !opts.AutoInit:
+		return nil, notSupported("repos.create", "GitLab sets a new project's default branch only when it initializes it")
 	}
 	co := &gl.CreateProjectOptions{
 		Name:        gl.Ptr(opts.Name),

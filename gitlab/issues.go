@@ -270,13 +270,13 @@ func convertIssue(is *gl.Issue) *gitoperationslib.Issue {
 
 type labels struct{ c *Client }
 
-// Labels implements gitoperationslib.Client. List includes the labels the
-// project inherits from its groups, which the other methods cannot change:
-// those go through Orgs().Labels().
+// Labels implements gitoperationslib.Client: the project's own labels. Those
+// it inherits from its groups are Orgs().Labels(); Get, and the labels given
+// to issues, find them too.
 func (c *Client) Labels() gitoperationslib.Labels { return labels{c} }
 
 func (r labels) List(ctx context.Context, owner, repo string, opts gitoperationslib.ListOptions) (gitoperationslib.Page[gitoperationslib.Label], error) {
-	ls, resp, err := r.c.gl.Labels.ListLabels(pid(owner, repo), &gl.ListLabelsOptions{ListOptions: listOpts(opts)}, ctxOpt(ctx))
+	ls, resp, err := r.c.gl.Labels.ListLabels(pid(owner, repo), &gl.ListLabelsOptions{ListOptions: listOpts(opts), IncludeAncestorGroups: gl.Ptr(false)}, ctxOpt(ctx))
 	if err != nil {
 		return gitoperationslib.Page[gitoperationslib.Label]{}, convertError(err)
 	}
