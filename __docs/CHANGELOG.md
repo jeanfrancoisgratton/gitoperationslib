@@ -9,6 +9,25 @@ change the public API.
 ## [Unreleased]
 (*placeholder for future releases, work in progress, etc*)
 
+## [1.12.0] — 2026-12-23
+GitLab groundwork: owners of any depth, and a GitLab backend that does nothing yet.
+
+### Added
+- **`gitlab` package** (`gitlab.New(token, opts...)`, `WithBaseURL`, `WithHTTPClient`, `WithUserAgent`, `WithRetry`),
+  and **`BackendGitLab`**: a stub, so that callers can be wired to it. Every area answers `ErrNotSupported` and
+  `Capabilities()` is empty; no request is made. `WithBaseURL` takes a self-managed instance's web address, relative
+  root included; the default is gitlab.com.
+- **`local.ParseRemoteURLNested`**: `ParseRemoteURL` with an owner of any depth, for GitLab's groups and subgroups
+  (`git@gitlab.com:acme/platform/backend.git` is owned by `acme/platform`).
+- **`local.NestedOwners()`**, an option of `Repo.RepoOn`: reads nested owners, and first drops the server URL's path
+  (a relative root such as `https://host/gitlab`) from the HTTP remotes that start with it. Without it, `RepoOn` is
+  unchanged.
+- **`local.OwnerMatches(path, owner)`**: tells if an owner of one or several segments ends a remote's owner path.
+
+### Changed
+- `local.Repo.MatchesRepo` accepts an owner of several segments (`acme/platform`); a one-segment owner matches as
+  before.
+
 ## [1.11.0] — 2026-12-12
 Managing a clone's remotes, without the git client.
 

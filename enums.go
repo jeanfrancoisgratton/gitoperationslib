@@ -8,6 +8,8 @@ const (
 	BackendGitHub  Backend = "github"
 	// BackendBitbucket is Bitbucket Cloud (REST API 2.0).
 	BackendBitbucket Backend = "bitbucket"
+	// BackendGitLab is gitlab.com or a self-managed GitLab (REST API v4).
+	BackendGitLab Backend = "gitlab"
 )
 
 // Visibility is the visibility of a repository.

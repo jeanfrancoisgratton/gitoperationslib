@@ -154,6 +154,9 @@ func TestParseRemoteURL(t *testing.T) {
 		"https://git.example.com/acme/widget.git":    "git.example.com acme widget",
 		"ssh://git@git.example.com:2222/acme/widget": "git.example.com acme widget",
 		"git@ssh.bitbucket.org:acme/widget.git":      "ssh.bitbucket.org acme widget",
+		"https://gitlab.com/acme/platform/backend":   "gitlab.com platform backend",
+		"https://host/acme//widget":                  "",
+		"https://host/widget.git":                    "",
 		"/srv/git/widget.git":                        "",
 		"file:///srv/acme/widget":                    "",
 	} {
@@ -199,4 +202,94 @@ func gitTry(dir string, args ...string) (string, error) {
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
+}
+
+func TestParseRemoteURLNested(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://git.example.com/acme/widget.git":               "git.example.com acme widget",
+		"https://gitlab.com/acme/platform/backend.git":          "gitlab.com acme/platform backend",
+		"git@gitlab.com:acme/platform/team/backend.git":         "gitlab.com acme/platform/team backend",
+		"ssh://git@gitlab.example.com:2222/acme/platform/x.git": "gitlab.example.com acme/platform x",
+		"https://gitlab.com/acme//backend":                      "",
+		"git@gitlab.com:backend.git":                            "",
+		"/srv/git/acme/widget.git":                              "",
+	} {
+		h, o, n, ok := ParseRemoteURLNested(in)
+		got := ""
+		if ok {
+			got = h + " " + o + " " + n
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseUnder(t *testing.T) {
+	for _, c := range []struct{ remote, prefix, want string }{
+		{"https://host/gitlab/acme/platform/backend.git", "/gitlab", "acme/platform backend"},
+		{"https://host/gitlab/acme/backend.git", "/gitlab/", "acme backend"},
+		{"https://host/acme/backend.git", "/gitlab", "acme backend"}, // not under the prefix: kept
+		{"https://host/gitlabx/acme/backend.git", "/gitlab", "gitlabx/acme backend"},
+		{"git@host:gitlab/sub/backend.git", "/gitlab", "gitlab/sub backend"}, // SSH: gitlab is a group
+		{"https://host/gitlab/backend.git", "/gitlab", "gitlab backend"},     // nothing left: kept
+		{"https://gitlab.com/acme/platform/backend", "", "acme/platform backend"},
+	} {
+		_, o, n, ok := parseUnder(c.remote, c.prefix)
+		if got := o + " " + n; !ok || got != c.want {
+			t.Errorf("%s under %q: %q %v, want %q", c.remote, c.prefix, got, ok, c.want)
+		}
+	}
+}
+
+func TestOwnerMatches(t *testing.T) {
+	for _, c := range []struct {
+		path, owner string
+		want        bool
+	}{
+		{"acme", "", true},
+		{"acme", "ACME", true},
+		{"acme/platform", "acme/platform", true},
+		{"acme/platform", "platform", true},
+		{"acme/platform", "acme", false},
+		{"acme/platform", "form", false},
+		{"acme/platform/team", "platform/team", true},
+		{"acme", "acme/platform", false},
+	} {
+		if got := OwnerMatches(c.path, c.owner); got != c.want {
+			t.Errorf("OwnerMatches(%q, %q) = %v", c.path, c.owner, got)
+		}
+	}
+}
+
+func TestRepoOnNested(t *testing.T) {
+	clone, _ := fixture(t)
+	git(t, clone, "remote", "add", "gitlab", "git@gitlab.com:acme/platform/backend.git")
+	git(t, clone, "remote", "add", "selfmanaged", "https://git.example.org/gitlab/acme/platform/backend.git")
+	r, _ := Open(clone)
+
+	got, err := r.RepoOn("https://gitlab.com", NestedOwners())
+	if err != nil || got.Owner != "acme/platform" || got.Name != "backend" || got.Remote != "gitlab" {
+		t.Errorf("gitlab.com: %v %+v", err, got)
+	}
+	got, err = r.RepoOn("https://git.example.org/gitlab/", NestedOwners())
+	if err != nil || got.Owner != "acme/platform" || got.Name != "backend" || got.Remote != "selfmanaged" {
+		t.Errorf("relative root: %v %+v", err, got)
+	}
+	// without the option, owners stay one segment
+	if got, err = r.RepoOn("https://gitlab.com"); err != nil || got.Owner != "platform" {
+		t.Errorf("flat: %v %+v", err, got)
+	}
+	// and the other remotes read the same either way
+	if got, err = r.RepoOn("https://api.github.com", NestedOwners()); err != nil || got.Owner != "acme" || got.Name != "widget" {
+		t.Errorf("github: %v %+v", err, got)
+	}
+	for _, owner := range []string{"acme/platform", "platform", ""} {
+		if ok, err := r.MatchesRepo(owner, "backend"); !ok || err != nil {
+			t.Errorf("MatchesRepo(%q): %v %v", owner, ok, err)
+		}
+	}
+	if ok, _ := r.MatchesRepo("other/platform", "backend"); ok {
+		t.Error("MatchesRepo(other/platform)")
+	}
 }
